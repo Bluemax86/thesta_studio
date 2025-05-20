@@ -1,3 +1,4 @@
+
 import Image from "next/image";
 import type { Accommodation } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,7 +50,7 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             <span>{accommodation.location} - {accommodation.type}</span>
           </div>
           <div className="flex items-center justify-between pt-2">
-            <p className="text-lg font-semibold text-primary">
+            <p className="text-lg font-semibold text-accent">
               ${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span>
             </p>
             <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onSelect(accommodation); }}>
