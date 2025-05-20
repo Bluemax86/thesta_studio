@@ -1,5 +1,6 @@
+
 import type { Accommodation } from './types';
-import { Leaf, Waves, Wifi, Users, ParkingCircle, Sun, Mountain, CookingPot, Refrigerator, Tv, Coffee } from 'lucide-react';
+// Icons are now mapped in amenity-icons.ts, so not directly imported here for the data structure itself.
 
 export const mockAccommodations: Accommodation[] = [
   {
@@ -19,13 +20,14 @@ export const mockAccommodations: Accommodation[] = [
       'https://placehold.co/600x400.png?data-ai-hint=villa interior',
       'https://placehold.co/600x400.png?data-ai-hint=sunset beach',
     ],
+    // Amenities are now plain objects with names, icons are mapped dynamically
     amenities: [
-      { name: 'WiFi', icon: Wifi },
-      { name: '4 Guests', icon: Users },
-      { name: 'Beach Access', icon: Waves },
-      { name: 'Eco-Friendly', icon: Leaf },
-      { name: 'Private Balcony', icon: Sun },
-      { name: 'Kitchenette', icon: CookingPot },
+      { name: 'WiFi' },
+      { name: 'Beach Access' },
+      { name: 'Eco-Friendly' },
+      { name: 'Private Balcony' },
+      { name: 'Kitchenette' },
+      { name: 'Air Conditioning' },
     ],
     availability: [ {startDate: "2025-01-01", endDate: "2025-12-31"}]
   },
@@ -46,12 +48,12 @@ export const mockAccommodations: Accommodation[] = [
       'https://placehold.co/600x400.png?data-ai-hint=redwood trail',
     ],
     amenities: [
-      { name: 'WiFi', icon: Wifi },
-      { name: '2 Guests', icon: Users },
-      { name: 'Eco-Friendly', icon: Leaf },
-      { name: 'Forest Trails', icon: Mountain },
-      { name: 'Parking', icon: ParkingCircle },
-      { name: 'Refrigerator', icon: Refrigerator },
+      { name: 'WiFi' },
+      { name: 'Eco-Friendly' },
+      { name: 'Forest Trails' },
+      { name: 'Parking' },
+      { name: 'Refrigerator' },
+      { name: 'Heating' },
     ],
      availability: [ {startDate: "2025-03-01", endDate: "2025-10-31"}]
   },
@@ -73,12 +75,12 @@ export const mockAccommodations: Accommodation[] = [
       'https://placehold.co/600x400.png?data-ai-hint=tropical water',
     ],
     amenities: [
-      { name: 'WiFi', icon: Wifi },
-      { name: '3 Guests', icon: Users },
-      { name: 'Lagoon Access', icon: Waves },
-      { name: 'Sun Deck', icon: Sun },
-      { name: 'TV', icon: Tv},
-      { name: 'Coffee Maker', icon: Coffee}
+      { name: 'WiFi' },
+      { name: 'Lagoon Access' },
+      { name: 'Sun Deck' },
+      { name: 'TV' },
+      { name: 'Coffee Maker' },
+      { name: 'Air Conditioning' },
     ],
     availability: [ {startDate: "2025-02-15", endDate: "2025-11-30"}]
   },
@@ -99,19 +101,13 @@ export const mockAccommodations: Accommodation[] = [
       'https://placehold.co/600x400.png?data-ai-hint=alpine view',
     ],
     amenities: [
-      { name: 'WiFi', icon: Wifi },
-      { name: '2 Guests', icon: Users },
-      { name: 'Mountain View', icon: Mountain },
-      { name: 'Fireplace', icon: Sun }, // Using Sun as a proxy for warmth/fireplace
-      { name: 'Jacuzzi', icon: Waves }, // Using Waves as a proxy for water/jacuzzi
-      { name: 'Eco-Friendly', icon: Leaf }
+      { name: 'WiFi' },
+      { name: 'Mountain View' },
+      { name: 'Fireplace' },
+      { name: 'Jacuzzi' },
+      { name: 'Eco-Friendly' },
+      { name: 'Heating' },
     ],
     availability: [ {startDate: "2025-01-01", endDate: "2025-12-31"}]
   }
 ];
-
-// Removed the generic loop that added hints, as they are now specific per accommodation.
-// mockAccommodations.forEach(acc => {
-//   acc.thumbnailImage = `${acc.thumbnailImage}?data-ai-hint=resort exterior`;
-//   acc.images = acc.images.map((img, index) => `${img}?data-ai-hint=resort ${index % 2 === 0 ? 'interior' : 'view'}`);
-// });
