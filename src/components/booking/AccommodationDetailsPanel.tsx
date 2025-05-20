@@ -79,19 +79,17 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
     checkOut: { 
       backgroundColor: 'hsl(var(--destructive) / 0.4)', 
-      // color: 'hsl(var(--destructive-foreground))', // Destructive foreground might be too light on a light bg
-      color: 'hsl(var(--destructive))', // Use destructive color for text for better contrast on light bg
+      color: 'hsl(var(--destructive))', 
       borderTopRightRadius: 'var(--radius)',
       borderBottomRightRadius: 'var(--radius)',
       borderTopLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
       borderBottomLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
     },
-    today: { // Style for today's date, different from selected
+    today: { 
       backgroundColor: 'hsl(var(--muted) / 0.6)',
       color: 'hsl(var(--muted-foreground))',
       fontWeight: '500',
     },
-    // day_range_middle by default uses bg-accent, which is now Sandy Yellow. This is fine.
   };
   
   return (
@@ -214,7 +212,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
       
       <CardFooter className="flex-col items-stretch gap-3 pt-4 border-t">
         <div className="flex justify-between items-center">
-          <p className="text-xl font-bold text-primary">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
+          <p className="text-xl font-bold text-accent">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
         </div>
         <Button size="lg" className="w-full" onClick={handleBooking} disabled={!dateRange?.from || !dateRange?.to}>
           Book Now

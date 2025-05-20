@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -13,6 +14,7 @@ import { parseAccommodationRequest } from "@/ai/flows/parse-accommodation-reques
 import { useToast } from "@/hooks/use-toast";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function HomePage() {
   const [selectedAccommodation, setSelectedAccommodation] = useState<Accommodation | null>(null);
@@ -101,29 +103,35 @@ export default function HomePage() {
       </div>
 
       <main className="flex-grow container mx-auto px-4 py-8">
-        {error && (
-           <Alert variant="destructive" className="mb-6">
-             <AlertCircle className="h-4 w-4" />
-             <AlertTitle>Search Error</AlertTitle>
-             <AlertDescription>{error}</AlertDescription>
-           </Alert>
-        )}
-        {parsedRequest && !error && (
-          <div className="my-4 p-4 bg-muted/50 border border-border rounded-lg text-sm shadow">
-            <h3 className="font-semibold mb-2 text-primary-foreground">Interpreted Search:</h3>
-            <ul className="list-disc list-inside text-muted-foreground space-y-1">
-              {Object.entries(parsedRequest).map(([key, value]) => 
-                value !== undefined && (
-                  <li key={key}>
-                    <span className="capitalize font-medium">{key.replace(/([A-Z])/g, ' $1')}:</span> {String(value)}
-                  </li>
-                )
+        {(error || (parsedRequest && Object.keys(parsedRequest).some(k => parsedRequest[k] !== undefined))) && (
+          <Card className="mb-6 shadow-md">
+            <CardContent className="p-4">
+              {error && (
+                 <Alert variant="destructive">
+                   <AlertCircle className="h-4 w-4" />
+                   <AlertTitle>Search Error</AlertTitle>
+                   <AlertDescription>{error}</AlertDescription>
+                 </Alert>
               )}
-            </ul>
-          </div>
+              {parsedRequest && !error && Object.keys(parsedRequest).some(k => parsedRequest[k] !== undefined) && (
+                <div>
+                  <h3 className="font-semibold mb-2 text-lg text-primary-foreground">Interpreted Search Parameters:</h3>
+                  <ul className="list-disc list-inside text-muted-foreground space-y-1 text-sm">
+                    {Object.entries(parsedRequest).map(([key, value]) => 
+                      value !== undefined && (
+                        <li key={key}>
+                          <span className="capitalize font-medium">{key.replace(/([A-Z])/g, ' $1')}:</span> {String(value)}
+                        </li>
+                      )
+                    )}
+                  </ul>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
-        <div className="flex flex-col md:flex-row gap-6 mt-6">
+        <div className="flex flex-col md:flex-row gap-6">
           <div className={selectedAccommodation && !isMobile ? "w-full md:w-3/5 lg:w-2/3 transition-all duration-300 ease-in-out" : "w-full transition-all duration-300 ease-in-out"}>
             <AccommodationListings
               accommodations={searchResults}
