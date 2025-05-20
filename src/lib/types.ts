@@ -15,20 +15,31 @@ export interface Accommodation {
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  title: string; // Short description/title for list item (formerly description)
-  description: string; // Detailed description for details panel (formerly longDescription)
+  title: string; // Short description/title for list item
+  description: string; // Detailed description for details panel
   thumbnailImage: string; // URL for list item
   images: string[]; // URLs for details panel gallery
   amenities: Amenity[];
-  availability?: { startDate: string; endDate: string }[]; // Optional: for more complex availability logic
+  // The 'availability' field has been removed from here.
+  // It will now be managed in a separate 'availability' collection.
 }
 
 export interface ParsedAccommodationRequest {
   adults?: number;
   children?: number;
-  startDate?: string;
-  endDate?: string;
+  startDate?: string; // ISO 8601 format (YYYY-MM-DD)
+  endDate?: string;   // ISO 8601 format (YYYY-MM-DD)
   minDurationDays?: number;
   maxDurationDays?: number;
   [key: string]: any; // Allow other properties
+}
+
+// Structure for the 'availability' collection documents
+export interface AvailabilityData {
+  accommodationId: string;
+  year: number;
+  month: number; // 1-12
+  days: {
+    [day: string]: "available" | "booked" | "maintenance" | string; // day is "01", "02", etc.
+  };
 }
