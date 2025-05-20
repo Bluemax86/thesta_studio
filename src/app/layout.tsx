@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'EcoResort Booker',
-  description: 'Book your eco-friendly getaway.',
+  title: 'Thesta Booking',
+  description: 'Book your perfect stay with Thesta.',
 };
 
 export default function RootLayout({

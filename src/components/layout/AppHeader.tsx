@@ -8,7 +8,7 @@ export function AppHeader() {
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-2 text-lg font-semibold">
           <Palmtree className="h-7 w-7 text-accent" />
-          <span>EcoResort Booker</span>
+          <span>Thesta</span>
         </Link>
         <AuthButtons />
       </div>
