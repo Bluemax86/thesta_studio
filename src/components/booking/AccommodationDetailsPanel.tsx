@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { X, Star, Users, MapPin } from "lucide-react";
 import React, { useState } from "react";
 import type { DateRange } from "react-day-picker";
-import { format } from "date-fns";
+import { format, isBefore, startOfToday } from "date-fns";
 
 interface AccommodationDetailsPanelProps {
   accommodation: Accommodation;
@@ -60,10 +60,12 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
   };
 
   const mainImageParts = parseImageParts(accommodation.images[currentImageIndex]);
+  const today = startOfToday();
 
   const modifiers = {
     ...(dateRange?.from && { checkIn: dateRange.from }),
     ...(dateRange?.to && { checkOut: dateRange.to }),
+    // 'today' modifier is handled by DayPicker by default, style override below
   };
 
   const modifiersStyles = {
@@ -77,19 +79,21 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
     checkOut: { 
       backgroundColor: 'hsl(var(--destructive) / 0.4)', 
-      color: 'hsl(var(--destructive-foreground))',
+      // color: 'hsl(var(--destructive-foreground))', // Destructive foreground might be too light on a light bg
+      color: 'hsl(var(--destructive))', // Use destructive color for text for better contrast on light bg
       borderTopRightRadius: 'var(--radius)',
       borderBottomRightRadius: 'var(--radius)',
       borderTopLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
       borderBottomLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
     },
-    // react-day-picker with mode="range" applies its own styling for the range.
-    // These modifiers specifically style the start and end points.
-    // The default `day_range_middle` uses `bg-accent` which is fine.
-    // If checkIn and checkOut are the same day, apply full radius.
+    today: { // Style for today's date, different from selected
+      backgroundColor: 'hsl(var(--muted) / 0.6)',
+      color: 'hsl(var(--muted-foreground))',
+      fontWeight: '500',
+    },
+    // day_range_middle by default uses bg-accent, which is now Sandy Yellow. This is fine.
   };
   
-
   return (
     <Card className="shadow-xl h-full flex flex-col">
       <CardHeader className="relative">
@@ -159,7 +163,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           <ul className="grid grid-cols-2 gap-x-4 gap-y-2 mb-4 text-sm">
             {accommodation.amenities.map((amenity) => (
               <li key={amenity.name} className="flex items-center gap-2">
-                <amenity.icon className="w-5 h-5 text-accent" />
+                <amenity.icon className="w-5 h-5 text-primary" /> 
                 <span>{amenity.name}</span>
               </li>
             ))}
@@ -174,7 +178,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
                 selected={dateRange}
                 onSelect={setDateRange}
                 numberOfMonths={1}
-                disabled={(date) => date < new Date(new Date().setDate(new Date().getDate() -1)) } // Disable past dates
+                disabled={(date) => isBefore(date, today) || date.getTime() === today.getTime()} // Disable today and all past dates
                 modifiers={modifiers}
                 modifiersStyles={modifiersStyles}
               />
@@ -219,5 +223,3 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     </Card>
   );
 }
-
-  

@@ -13,8 +13,8 @@
     --popover: 0 0% 100%;
     --popover-foreground: 20 15% 25%;
 
-    --primary: 39 82% 78%; /* Sandy Yellow #F4D49D */
-    --primary-foreground: 30 50% 18%; /* Dark brown for text on primary */
+    --primary: 174 72% 56%; /* Turquoise #40E0D0 - New Primary */
+    --primary-foreground: 174 70% 15%; /* Dark Teal - New Primary Foreground */
 
     --secondary: 39 60% 90%; /* Lighter beige for secondary elements */
     --secondary-foreground: 30 50% 18%;
@@ -22,14 +22,14 @@
     --muted: 40 20% 90%; /* Very light gray/beige for muted elements */
     --muted-foreground: 40 10% 50%; /* Slightly darker gray for muted text */
 
-    --accent: 174 72% 56%; /* Turquoise #40E0D0 */
-    --accent-foreground: 174 70% 15%; /* Dark teal for text on accent */
+    --accent: 39 82% 78%; /* Sandy Yellow #F4D49D - Old Primary becomes Accent */
+    --accent-foreground: 30 50% 18%; /* Dark brown for text on accent - Old Primary Foreground */
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 39 30% 85%; /* Light beige border */
-    --input: 39 40% 92%; /* Very light beige for input backgrounds */
+    --border: 174 72% 85%; /* Lighter Turquoise for borders */
+    --input: 174 72% 92%; /* Very Light Turquoise for input backgrounds */
     --ring: 174 72% 56%; /* Turquoise for focus rings */
 
     --chart-1: 12 76% 61%;
@@ -58,19 +58,25 @@
     --card-foreground: 0 0% 98%;
     --popover: 20 14% 4%;
     --popover-foreground: 0 0% 98%;
-    --primary: 39 82% 70%; /* Adjusted Sandy Yellow for dark mode */
-    --primary-foreground: 30 50% 15%;
+    
+    --primary: 174 72% 50%; /* Adjusted Turquoise for dark mode */
+    --primary-foreground: 174 70% 10%; 
+
     --secondary: 39 50% 20%;
     --secondary-foreground: 0 0% 98%;
     --muted: 0 0% 14.9%;
     --muted-foreground: 0 0% 63.9%;
-    --accent: 174 72% 50%; /* Adjusted Turquoise for dark mode */
-    --accent-foreground: 0 0% 98%;
+
+    --accent: 39 82% 70%; /* Adjusted Sandy Yellow for dark mode accent */
+    --accent-foreground: 30 50% 15%;
+
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
+    
+    --border: 174 60% 25%; /* Darker Turquoise for borders in dark mode */
+    --input: 174 60% 20%; /* Darker Turquoise for input backgrounds in dark mode */
     --ring: 174 72% 45%;
+    
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
