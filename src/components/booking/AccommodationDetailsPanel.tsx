@@ -5,7 +5,7 @@ import type { Accommodation } from "@/lib/types";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription as ShadCardDescription, CardFooter } from "@/components/ui/card"; // Renamed CardDescription to avoid conflict
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -32,7 +32,6 @@ const parseImageParts = (urlWithHint: string = '') => {
     const params = new URLSearchParams(parts[1]);
     hint = params.get('data-ai-hint') || hint;
   }
-  // Ensure hint is at most two words
   hint = hint.split(' ').slice(0, 2).join(' ');
   return { src, hint };
 };
@@ -51,7 +50,6 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
       });
       return;
     }
-    // TODO: Implement actual booking logic
     toast({
       title: "Booking Simulated",
       description: `Booked ${accommodation.name} from ${format(dateRange.from, "PPP")} to ${format(dateRange.to, "PPP")}`,
@@ -65,7 +63,6 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
   const modifiers = {
     ...(dateRange?.from && { checkIn: dateRange.from }),
     ...(dateRange?.to && { checkOut: dateRange.to }),
-    // 'today' modifier is handled by DayPicker by default, style override below
   };
 
   const modifiersStyles = {
@@ -101,11 +98,11 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           </Button>
         )}
         <CardTitle className="text-2xl pr-10">{accommodation.name}</CardTitle>
-        <CardDescription className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1">
+        <ShadCardDescription className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1">
           <span className="flex items-center gap-1"><Star className="w-4 h-4 text-yellow-500 fill-yellow-500" /> {accommodation.rating} ({accommodation.reviewsCount} reviews)</span>
           <span className="flex items-center gap-1"><Users className="w-4 h-4" /> {accommodation.maxGuests} Guests</span>
           <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {accommodation.location}</span>
-        </CardDescription>
+        </ShadCardDescription>
       </CardHeader>
       
       <ScrollArea className="flex-grow">
@@ -153,7 +150,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           )}
           
           <h4 className="font-semibold text-lg mb-2 mt-4">About this place</h4>
-          <p className="text-sm text-muted-foreground mb-4">{accommodation.longDescription}</p>
+          <p className="text-sm text-muted-foreground mb-4">{accommodation.description}</p> {/* formerly longDescription */}
           
           <Separator className="my-4" />
           
@@ -176,7 +173,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
                 selected={dateRange}
                 onSelect={setDateRange}
                 numberOfMonths={1}
-                disabled={(date) => isBefore(date, today) || date.getTime() === today.getTime()} // Disable today and all past dates
+                disabled={(date) => isBefore(date, today) || date.getTime() === today.getTime()}
                 modifiers={modifiers}
                 modifiersStyles={modifiersStyles}
               />

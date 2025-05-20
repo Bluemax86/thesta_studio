@@ -69,9 +69,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
 
     let results: Accommodation[] = querySnapshot.docs.map(doc => {
       const data = doc.data();
-      // Firestore stores amenities as an array of objects like { name: "WiFi" }
-      // or potentially as an array of strings if simplified further.
-      // mapStoredAmenities expects Array<{ name: string }>
       const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
         ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
         : [];
@@ -85,13 +82,13 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        description: data.description,
-        longDescription: data.longDescription,
+        title: data.title, // formerly data.description
+        description: data.description, // formerly data.longDescription
         thumbnailImage: data.thumbnailImage,
         images: data.images,
         amenities: mapStoredAmenities(storedAmenitiesFromDb),
         availability: data.availability,
-      } as Accommodation; // Cast as Accommodation, ensure all fields match
+      } as Accommodation; 
     });
 
     // Post-Firestore TypeScript filtering for dates and duration
@@ -111,39 +108,28 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         });
       } catch (e) {
         console.error("Error parsing dates for filtering:", e);
-        // Decide how to handle: return unfiltered, or empty, or throw?
-        // For now, might return results filtered by non-date criteria if dates are invalid.
       }
     } else if (parsedOutput.startDate && parsedOutput.minDurationDays) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
-        // Use minDurationDays for start, maxDurationDays for end of range if available
         const minDuration = parsedOutput.minDurationDays;
-        // If maxDurationDays is not parsed, we can assume it's at least minDurationDays
         const maxDuration = parsedOutput.maxDurationDays || minDuration;
-
 
         results = results.filter(acc => {
             if (!acc.availability || acc.availability.length === 0) return false;
             return acc.availability.some(slot => {
                 const slotStart = parseISO(slot.startDate);
                 const slotEnd = parseISO(slot.endDate);
-
-                // The stay must start on or after the requested start date
-                // and also on or after the slot's start date.
                 const effectiveSearchStart = isAfter(reqStart, slotStart) ? reqStart : slotStart;
 
-                // Iterate from minDuration to maxDuration
                 for (let d = minDuration; d <= maxDuration; d++) {
-                    const potentialEndDate = addDays(effectiveSearchStart, d - 1); // -1 because duration includes start day
-
-                    // Check if this potential stay [effectiveSearchStart, potentialEndDate] fits within the [slotStart, slotEnd]
+                    const potentialEndDate = addDays(effectiveSearchStart, d - 1); 
                     if ((isAfter(effectiveSearchStart, slotStart) || isEqual(effectiveSearchStart, slotStart)) &&
                         (isBefore(potentialEndDate, slotEnd) || isEqual(potentialEndDate, slotEnd))) {
-                        return true; // Found a valid stay of duration d
+                        return true; 
                     }
                 }
-                return false; // No valid stay of required duration found in this slot
+                return false; 
             });
         });
       } catch (e) {

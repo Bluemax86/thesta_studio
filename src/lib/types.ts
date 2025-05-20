@@ -1,3 +1,4 @@
+
 import type { LucideIcon } from 'lucide-react';
 
 export interface Amenity {
@@ -14,8 +15,8 @@ export interface Accommodation {
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  description: string; // Short description for list item
-  longDescription: string; // Detailed description for details panel
+  title: string; // Short description/title for list item (formerly description)
+  description: string; // Detailed description for details panel (formerly longDescription)
   thumbnailImage: string; // URL for list item
   images: string[]; // URLs for details panel gallery
   amenities: Amenity[];
