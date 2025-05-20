@@ -2,7 +2,6 @@
 import Image from "next/image";
 import type { Accommodation } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Star, Users, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,11 +24,12 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
       <CardContent className="p-0 md:flex">
         <div className="md:w-1/3 relative h-48 md:h-auto">
           <Image
-            src={accommodation.thumbnailImage}
+            src={accommodation.thumbnailImage.split('?')[0]}
             alt={accommodation.name}
             layout="fill"
             objectFit="cover"
             className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
+            data-ai-hint={new URLSearchParams(accommodation.thumbnailImage.split('?')[1]).get('data-ai-hint') || 'accommodation thumbnail'}
           />
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
@@ -53,9 +53,7 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             <p className="text-lg font-semibold text-accent">
               ${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span>
             </p>
-            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onSelect(accommodation); }}>
-              View Details
-            </Button>
+            {/* View Details button removed */}
           </div>
         </div>
       </CardContent>
