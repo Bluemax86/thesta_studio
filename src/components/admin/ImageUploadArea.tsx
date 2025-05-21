@@ -33,6 +33,12 @@ export function ImageUploadArea({
   const [primaryImageId, setPrimaryImageId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Ref to hold the current staged files for cleanup on unmount
+  const stagedFilesRef = useRef<StagedFile[]>(stagedFiles);
+  useEffect(() => {
+    stagedFilesRef.current = stagedFiles;
+  }, [stagedFiles]);
+
   // Effect to inform parent about file changes
   useEffect(() => {
     const primaryFile = stagedFiles.find(sf => sf.id === primaryImageId)?.file || null;
@@ -40,17 +46,15 @@ export function ImageUploadArea({
     onFilesChange(primaryFile, additionalFiles);
   }, [stagedFiles, primaryImageId, onFilesChange]);
 
-  // Effect to manage lifecycle of preview URLs
-  // Cleans up URLs from the *previous* `stagedFiles` array when `stagedFiles` changes,
-  // or all current ones on unmount.
+  // Effect for cleaning up ALL preview URLs on component unmount
   useEffect(() => {
-    const filesToCleanUp = stagedFiles; // Capture files for the current render
     return () => {
-      filesToCleanUp.forEach(sf => {
+      // Use the ref to get the latest stagedFiles on unmount
+      stagedFilesRef.current.forEach(sf => {
         URL.revokeObjectURL(sf.previewUrl);
       });
     };
-  }, [stagedFiles]); // Only re-run if the stagedFiles array reference itself changes.
+  }, []); // Empty dependency array ensures this runs only on unmount
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -81,10 +85,11 @@ export function ImageUploadArea({
     if (newFiles.length > 0) {
       setStagedFiles(prev => {
         const updatedFiles = [...prev, ...newFiles];
-        // If no primary image is set yet, and we just added files, set the first new one as primary.
-        // Or, if all files were removed and then new ones are added, set the first new one.
-        if ((!primaryImageId && updatedFiles.length > 0) || (prev.length === 0 && updatedFiles.length > 0)) {
-          setPrimaryImageId(updatedFiles[0].id);
+        // If no primary image is set yet, or if the list was previously empty, set the first new one as primary.
+        if (!primaryImageId && updatedFiles.length > 0) {
+           setPrimaryImageId(updatedFiles[0].id);
+        } else if (prev.length === 0 && updatedFiles.length > 0) {
+            setPrimaryImageId(updatedFiles[0].id);
         }
         return updatedFiles;
       });
@@ -129,6 +134,7 @@ export function ImageUploadArea({
       >
         {primaryStagedFile ? (
           <Image
+            key={primaryStagedFile.id} // Crucial: Add key here
             src={primaryStagedFile.previewUrl}
             alt="Primary image preview"
             fill
@@ -229,4 +235,3 @@ const FormLabel = ({ children, ...props }: React.LabelHTMLAttributes<HTMLLabelEl
     {children}
   </label>
 );
-
