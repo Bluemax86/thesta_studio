@@ -33,7 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Sparkles, UploadCloud } from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-// Zod schema now expects URLs, which will be generated after upload
+// Zod schema remains the same, expecting URLs after upload
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
@@ -52,9 +52,6 @@ const formSchema = z.object({
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
-  // These will store URLs, but the input fields will be type="file"
-  thumbnailImage: z.string().url({ message: "A valid URL is required for the thumbnail." }).optional(),
-  images: z.array(z.string().url()).optional(),
 });
 
 type AddAccommodationFormValues = z.infer<typeof formSchema>;
@@ -70,7 +67,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
   
-  // State for file inputs
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [additionalFiles, setAdditionalFiles] = useState<FileList | null>(null);
 
@@ -85,11 +81,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       amenities: "WiFi, Kitchenette",
       descriptionPrompt: "",
       description: "",
-      // thumbnailImage and images will be populated after upload
     },
   });
 
-  // Helper function to upload a single file to Firebase Storage
   const uploadFile = async (file: File, path: string): Promise<string> => {
     const fileRef = storageRef(storage, path);
     await uploadBytes(fileRef, file);
@@ -133,7 +127,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
 
   async function onSubmit(values: AddAccommodationFormValues) {
     setIsSaving(true);
-    let uploadedThumbnailUrl = "https://placehold.co/300x200.png?data-ai-hint=placeholder"; // Default placeholder
+    let uploadedThumbnailUrl: string | undefined = undefined;
     const uploadedImageUrls: string[] = [];
 
     try {
@@ -142,10 +136,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         const timestamp = Date.now();
         const thumbnailPath = `accommodations_images/${timestamp}_${thumbnailFile.name}`;
         uploadedThumbnailUrl = await uploadFile(thumbnailFile, thumbnailPath);
-      } else {
-         toast({ title: "Thumbnail Required", description: "Please select a thumbnail image.", variant: "destructive" });
-         setIsSaving(false);
-         return;
       }
 
       // Upload additional images if selected
@@ -158,10 +148,27 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
           uploadedImageUrls.push(downloadURL);
         }
       }  
-      if (uploadedImageUrls.length === 0) {
-        // Add a default placeholder if no additional images were uploaded
-        uploadedImageUrls.push("https://placehold.co/600x400.png?data-ai-hint=placeholder view");
+      
+      // Determine the final thumbnail URL
+      let finalThumbnailUrl: string;
+      if (uploadedThumbnailUrl) {
+        finalThumbnailUrl = uploadedThumbnailUrl;
+      } else if (uploadedImageUrls.length > 0) {
+        finalThumbnailUrl = uploadedImageUrls[0]; // Use first additional image as thumbnail
+      } else {
+        // If no images uploaded at all, use a placeholder. This ensures thumbnailImage is always defined.
+        finalThumbnailUrl = "https://placehold.co/300x200.png?text=No+Image&data-ai-hint=placeholder";
+        toast({
+          title: "No Images Uploaded",
+          description: "Using placeholder image for thumbnail. Consider adding images.",
+          variant: "default" // Using 'default' variant for informational toast
+        });
       }
+      
+      // Ensure images array has at least one placeholder if empty, otherwise use uploaded images.
+      const finalImageUrls = uploadedImageUrls.length > 0 
+        ? uploadedImageUrls 
+        : [ "https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view" ];
 
 
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
@@ -174,8 +181,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
         description: values.description,
-        thumbnailImage: uploadedThumbnailUrl,
-        images: uploadedImageUrls,
+        thumbnailImage: finalThumbnailUrl, 
+        images: finalImageUrls, 
         amenities: amenitiesArray,
         rating: 0,
         reviewsCount: 0,
@@ -187,7 +194,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       form.reset();
       setThumbnailFile(null);
       setAdditionalFiles(null);
-      // Clear file input visuals if possible (browser dependent)
+      
       const thumbInput = document.getElementById('thumbnailImage-input') as HTMLInputElement;
       if (thumbInput) thumbInput.value = '';
       const addImagesInput = document.getElementById('additionalImages-input') as HTMLInputElement;
@@ -196,7 +203,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       onAccommodationAdded();
     } catch (error) {
       console.error("Error adding accommodation:", error);
-      toast({ title: "Error", description: String(error), variant: "destructive" });
+      toast({ title: "Error Adding Accommodation", description: String(error), variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
@@ -356,7 +363,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                 )}
               />
               
-              {/* Thumbnail Image Upload */}
               <FormItem>
                 <FormLabel htmlFor="thumbnailImage-input">Thumbnail Image</FormLabel>
                 <FormControl>
@@ -370,10 +376,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   />
                 </FormControl>
                 {thumbnailFile && <p className="text-sm text-muted-foreground mt-1">Selected: {thumbnailFile.name}</p>}
-                <FormMessage>{form.formState.errors.thumbnailImage?.message}</FormMessage>
               </FormItem>
 
-              {/* Additional Images Upload */}
               <FormItem>
                 <FormLabel htmlFor="additionalImages-input">Additional Images (select multiple)</FormLabel>
                 <FormControl>
@@ -392,7 +396,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                     {Array.from(additionalFiles).map(file => <li key={file.name}>{file.name}</li>)}
                   </ul>
                 )}
-                <FormMessage>{form.formState.errors.images?.message}</FormMessage>
               </FormItem>
 
               <DialogFooter className="pt-4">
@@ -411,3 +414,5 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     </Dialog>
   );
 }
+
+    

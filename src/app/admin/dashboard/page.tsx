@@ -51,8 +51,8 @@ export default function AdminDashboardPage() {
           reviewsCount: data.reviewsCount,
           maxGuests: data.maxGuests,
           description: data.description,
-          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?data-ai-hint=thumbnail', // Fallback for missing thumbnail
-          images: data.images || [],
+          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail', 
+          images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder'],
           amenities: mapStoredAmenities(storedAmenitiesFromDb),
         } as Accommodation;
       });
@@ -241,7 +241,7 @@ export default function AdminDashboardPage() {
                   </ShadTableHeader>
                   <TableBody>
                     {accommodations.map((acc) => {
-                      const imgSrc = acc.thumbnailImage ? acc.thumbnailImage.split('?')[0] : 'https://placehold.co/80x60.png?text=No+Image';
+                      const imgSrc = acc.thumbnailImage || "https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail";
                       const isFirebaseStorageUrl = imgSrc.includes('firebasestorage.googleapis.com');
                       
                       return (
@@ -249,11 +249,11 @@ export default function AdminDashboardPage() {
                           <TableCell>
                             <div className="w-16 h-12 relative rounded overflow-hidden">
                               <Image
-                                src={imgSrc}
+                                src={imgSrc} // Use the full URL including token if it's from Firebase Storage
                                 alt={acc.name}
                                 fill
-                                objectFit="cover"
-                                unoptimized={isFirebaseStorageUrl} // Temporarily disable optimization for Firebase Storage images
+                                style={{ objectFit: "cover" }} // Using style for objectFit with fill
+                                unoptimized={isFirebaseStorageUrl} 
                               />
                             </div>
                           </TableCell>
@@ -289,3 +289,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
