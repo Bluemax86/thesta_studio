@@ -1,0 +1,62 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny all access to other collections unless explicitly allowed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Accommodations are public to read
+    match /accommodations/{accommodationId} {
+      allow get: if true;
+      allow list: if true; // Allow clients to list/query accommodations
+      // Write access should be restricted, e.g., to admin roles.
+      // This will be handled by admin-specific logic or more granular rules later.
+      allow create, update, delete: if false; 
+    }
+
+    // Availability information is public to read
+    match /availability/{availabilityId} {
+      allow get: if true;
+      allow list: if true; // Allow clients to list/query availability
+      // Write access should be restricted, e.g., to admin roles or booking system logic.
+      allow create, update, delete: if false; 
+    }
+
+    // Profiles collection rules
+    match /profiles/{userId} {
+      // A user can read their own profile document.
+      // The {userId} in the path must match the authenticated user's UID.
+      allow get: if request.auth != null && request.auth.uid == userId;
+
+      // Users are not allowed to list all profiles.
+      allow list: if false;
+
+      // A user can create their own profile document.
+      // - The {userId} in the path (which will be the document ID) must match their auth UID.
+      // - The 'uid' field within the document data must also match their auth UID.
+      // - The 'createdAt' field must be set using a server timestamp.
+      allow create: if request.auth != null && request.auth.uid == userId
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.createdAt == request.time;
+                    // Note on 'role': The current SignupForm.tsx allows users to select a role.
+                    // This rule does not prevent a user from setting their own role to 'admin' on creation.
+                    // In a production scenario, you'd typically enforce 'customer' role on creation here,
+                    // and have a separate, secure process for promoting users to 'admin'.
+
+      // A user can update their own profile document.
+      // - They cannot change their 'uid' field.
+      // - They cannot change their 'role' field.
+      // - They cannot change their 'createdAt' field.
+      allow update: if request.auth != null && request.auth.uid == userId
+                     && request.resource.data.uid == resource.data.uid // uid is immutable
+                     && request.resource.data.role == resource.data.role // role is immutable by user
+                     && request.resource.data.createdAt == resource.data.createdAt; // createdAt is immutable
+
+      // A user can delete their own profile document.
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
