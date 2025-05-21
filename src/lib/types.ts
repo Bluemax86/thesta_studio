@@ -23,16 +23,6 @@ export interface Accommodation {
   amenities: Array<{ name: string }>; // Stored as array of objects with name property in Firestore
 }
 
-export interface ParsedAccommodationRequest {
-  adults?: number;
-  children?: number;
-  startDate?: string; // ISO 8601 format (YYYY-MM-DD)
-  endDate?: string;   // ISO 8601 format (YYYY-MM-DD)
-  minDurationDays?: number;
-  maxDurationDays?: number;
-  [key: string]: any; // Allow other properties
-}
-
 // Structure for the 'availability' collection documents
 // Document ID: {accommodationId}_{YYYY-MM} (e.g., "acco123_2025-07")
 export interface AvailabilityData {
@@ -47,11 +37,10 @@ export interface AvailabilityData {
   };
 }
 
-export interface UserProfile {
+export interface Profiles { // Renamed from UserProfile
   uid: string;
   email: string | null;
   fullName: string;
   role: "customer" | "admin";
-  createdAt: Timestamp; // Use Firestore Timestamp for values from the server
+  createdAt: Timestamp;
 }
-

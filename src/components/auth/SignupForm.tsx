@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { createUserWithEmailAndPassword, type AuthError } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { useState } from 'react';
 
@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
-import type { UserProfile } from "@/lib/types";
+import type { Profiles as UserProfile } from "@/lib/types"; // Updated import alias for clarity
 
 const formSchema = z.object({
   fullName: z.string().min(2, {message: "Full name must be at least 2 characters."}),
@@ -56,9 +56,10 @@ export function SignupForm() {
       const user = userCredential.user;
 
       // Prepare user profile data, omitting createdAt as it's set by serverTimestamp
+      // Type assertion needed if we Omit, or ensure UserProfile type directly matches
       const userProfileData: Omit<UserProfile, 'createdAt'> = {
         uid: user.uid,
-        email: user.email,
+        email: user.email, // user.email can be null, ensure UserProfile type allows this
         fullName: values.fullName,
         role: values.role,
       };
@@ -66,7 +67,7 @@ export function SignupForm() {
       // Firestore recommends using serverTimestamp for consistency across clients
       await setDoc(doc(db, "profiles", user.uid), {
         ...userProfileData,
-        createdAt: serverTimestamp(), // Use server timestamp for consistency
+        createdAt: serverTimestamp(),
       });
 
       toast({
@@ -200,4 +201,3 @@ export function SignupForm() {
     </Form>
   );
 }
-
