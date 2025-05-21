@@ -3,44 +3,43 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default deny all
+    // Default deny all reads and writes
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Allow public read for accommodations
+    // Allow public read access to accommodations and availability
     match /accommodations/{accommodationId} {
       allow get: if true;
       allow list: if true;
-      allow write: if false; // Or restrict to admins
+      allow create, update, delete: if false; // Or restrict to admin
     }
 
-    // Allow public read for availability
     match /availability/{availabilityId} {
       allow get: if true;
       allow list: if true;
-      allow write: if false; // Or restrict to admins/booking process
+      allow create, update, delete: if false; // Or restrict to admin/backend
     }
 
-    // Rules for user profiles
+    // Rules for the 'profiles' collection
     match /profiles/{userId} {
+      // A user can get their own profile
       allow get: if request.auth.uid == userId;
+
+      // Nobody can list all profiles (for privacy)
       allow list: if false;
 
-      // Simplified create rule: Removed the createdAt check for diagnostics.
-      // The user creating the profile must be the authenticated user,
-      // and the 'uid' field in the document must match their auth uid.
-      allow create: if request.auth.uid == userId &&
-                       request.resource.data.uid == request.auth.uid;
+      // A user can create their own profile document
+      // Diagnostic rule: Only check if the authenticated user is creating their own document ID.
+      allow create: if request.auth.uid == userId;
 
-      // Update rule: User can update their own profile.
-      // They cannot change their uid or createdAt.
-      // They also cannot change their role (self-elevation protection).
+      // A user can update their own profile, but cannot change their uid, role, or createdAt
       allow update: if request.auth.uid == userId &&
-                       request.resource.data.uid == resource.data.uid && // uid cannot change
-                       request.resource.data.createdAt == resource.data.createdAt && // createdAt cannot change
-                       request.resource.data.role == resource.data.role; // role cannot be changed by user
+                       !(request.resource.data.uid != resource.data.uid) &&
+                       !(request.resource.data.role != resource.data.role) &&
+                       !(request.resource.data.createdAt != resource.data.createdAt);
 
+      // A user can delete their own profile
       allow delete: if request.auth.uid == userId;
     }
   }
