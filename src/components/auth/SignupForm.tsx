@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
-import type { Profiles as UserProfile } from "@/lib/types"; // Updated import alias for clarity
+import type { UserProfile } from "@/lib/types"; // Updated import alias for clarity
 
 const formSchema = z.object({
   fullName: z.string().min(2, {message: "Full name must be at least 2 characters."}),
@@ -201,3 +201,4 @@ export function SignupForm() {
     </Form>
   );
 }
+

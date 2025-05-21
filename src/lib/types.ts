@@ -37,10 +37,11 @@ export interface AvailabilityData {
   };
 }
 
-export interface Profiles { // Renamed from UserProfile
+export interface UserProfile { // Changed back from Profiles
   uid: string;
   email: string | null;
   fullName: string;
   role: "customer" | "admin";
-  createdAt: Timestamp;
+  createdAt: Timestamp; // Ensure this is Timestamp for Firestore serverTimestamp
 }
+
