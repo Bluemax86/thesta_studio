@@ -6,10 +6,11 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useState } from "react";
 import { addDoc, collection } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage"; // Firebase Storage imports
+import { db, storage } from "@/lib/firebase";
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
-import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow"; // New AI Flow
+import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Sparkles } from "lucide-react"; // Added Sparkles
+import { Loader2, Sparkles, UploadCloud } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -41,20 +42,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+// Zod schema now expects URLs, which will be generated after upload
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
   location: z.string().min(3, { message: "Location must be at least 3 characters." }),
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
-  descriptionPrompt: z.string().optional(), // New field for AI prompt
+  amenities: z.string().min(1, {message: "Please list at least one amenity."}),
+  descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
-  thumbnailImage: z.string().url({ message: "Please enter a valid URL." }).refine(
-    (val) => val.startsWith("https://placehold.co/") || val.startsWith("https://images.unsplash.com/"),
-    "URL must be from placehold.co or unsplash.com. Include ?data-ai-hint=keyword for placeholders."
-  ),
-  images: z.string().min(1, {message: "Please provide at least one image URL."}), 
-  amenities: z.string().min(1, {message: "Please list at least one amenity."}), 
+  // These will store URLs, but the input fields will be type="file"
+  thumbnailImage: z.string().url({ message: "A valid URL is required for the thumbnail." }).optional(),
+  images: z.array(z.string().url()).optional(),
 });
 
 type AddAccommodationFormValues = z.infer<typeof formSchema>;
@@ -68,7 +68,11 @@ interface AddAccommodationDialogProps {
 export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAdded }: AddAccommodationDialogProps) {
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
-  const [isGeneratingDescription, setIsGeneratingDescription] = useState(false); // New state for AI generation
+  const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
+  
+  // State for file inputs
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [additionalFiles, setAdditionalFiles] = useState<FileList | null>(null);
 
   const form = useForm<AddAccommodationFormValues>({
     resolver: zodResolver(formSchema),
@@ -78,13 +82,19 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       location: "",
       pricePerNight: 100,
       maxGuests: 2,
+      amenities: "WiFi, Kitchenette",
       descriptionPrompt: "",
       description: "",
-      thumbnailImage: "https://placehold.co/300x200.png?data-ai-hint=new accommodation",
-      images: "https://placehold.co/600x400.png?data-ai-hint=main view, https://placehold.co/600x400.png?data-ai-hint=interior",
-      amenities: "WiFi, Kitchenette",
+      // thumbnailImage and images will be populated after upload
     },
   });
+
+  // Helper function to upload a single file to Firebase Storage
+  const uploadFile = async (file: File, path: string): Promise<string> => {
+    const fileRef = storageRef(storage, path);
+    await uploadBytes(fileRef, file);
+    return getDownloadURL(fileRef);
+  };
 
   const handleGenerateDescription = async () => {
     const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt } = form.getValues();
@@ -109,32 +119,52 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         });
         if (result.description) {
             form.setValue('description', result.description, { shouldValidate: true });
-            toast({
-                title: "Description Generated!",
-                description: "The AI has crafted a description for you. You can review and edit it."
-            });
+            toast({ title: "Description Generated!" });
         } else {
             throw new Error("AI did not return a description.");
         }
     } catch (error) {
         console.error("Error generating AI description:", error);
-        const errorMessage = error instanceof Error ? error.message : "Failed to generate description.";
-        toast({
-            title: "AI Description Error",
-            description: errorMessage,
-            variant: "destructive",
-        });
+        toast({ title: "AI Description Error", description: String(error), variant: "destructive" });
     } finally {
         setIsGeneratingDescription(false);
     }
   };
 
-
   async function onSubmit(values: AddAccommodationFormValues) {
     setIsSaving(true);
+    let uploadedThumbnailUrl = "https://placehold.co/300x200.png?data-ai-hint=placeholder"; // Default placeholder
+    const uploadedImageUrls: string[] = [];
+
     try {
+      // Upload thumbnail image if selected
+      if (thumbnailFile) {
+        const timestamp = Date.now();
+        const thumbnailPath = `accommodations_images/${timestamp}_${thumbnailFile.name}`;
+        uploadedThumbnailUrl = await uploadFile(thumbnailFile, thumbnailPath);
+      } else {
+         toast({ title: "Thumbnail Required", description: "Please select a thumbnail image.", variant: "destructive" });
+         setIsSaving(false);
+         return;
+      }
+
+      // Upload additional images if selected
+      if (additionalFiles && additionalFiles.length > 0) {
+        for (let i = 0; i < additionalFiles.length; i++) {
+          const file = additionalFiles[i];
+          const timestamp = Date.now();
+          const imagePath = `accommodations_images/${timestamp}_${file.name}`;
+          const downloadURL = await uploadFile(file, imagePath);
+          uploadedImageUrls.push(downloadURL);
+        }
+      }  
+      if (uploadedImageUrls.length === 0) {
+        // Add a default placeholder if no additional images were uploaded
+        uploadedImageUrls.push("https://placehold.co/600x400.png?data-ai-hint=placeholder view");
+      }
+
+
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
-      const imagesArray = values.images.split(',').map(img => img.trim()).filter(i => i);
       const accommodationType: AccommodationType = values.type;
 
       const newAccommodationData: Omit<Accommodation, 'id'> = {
@@ -143,40 +173,46 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
-        description: values.description, // No longer title field here
-        thumbnailImage: values.thumbnailImage,
-        images: imagesArray,
+        description: values.description,
+        thumbnailImage: uploadedThumbnailUrl,
+        images: uploadedImageUrls,
         amenities: amenitiesArray,
-        rating: 0, 
-        reviewsCount: 0, 
+        rating: 0,
+        reviewsCount: 0,
       };
 
       await addDoc(collection(db, "accommodations"), newAccommodationData);
       
-      toast({
-        title: "Accommodation Added",
-        description: `${values.name} has been successfully added.`,
-      });
-      form.reset(); // Reset form to default values
+      toast({ title: "Accommodation Added", description: `${values.name} has been successfully added.` });
+      form.reset();
+      setThumbnailFile(null);
+      setAdditionalFiles(null);
+      // Clear file input visuals if possible (browser dependent)
+      const thumbInput = document.getElementById('thumbnailImage-input') as HTMLInputElement;
+      if (thumbInput) thumbInput.value = '';
+      const addImagesInput = document.getElementById('additionalImages-input') as HTMLInputElement;
+      if (addImagesInput) addImagesInput.value = '';
+
       onAccommodationAdded();
     } catch (error) {
       console.error("Error adding accommodation:", error);
-      const errorMessage = error instanceof Error ? error.message : "Failed to add accommodation.";
-      toast({
-        title: "Error",
-        description: errorMessage,
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: String(error), variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
   }
 
+  const handleDialogClose = (open: boolean) => {
+    if (!open) {
+        form.reset();
+        setThumbnailFile(null);
+        setAdditionalFiles(null);
+    }
+    onOpenChange(open);
+  }
+
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => {
-        if (!open) form.reset(); // Reset form if dialog is closed without saving
-        onOpenChange(open);
-    }}>
+    <Dialog open={isOpen} onOpenChange={handleDialogClose}>
       <DialogContent className="sm:max-w-[600px] max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Add New Accommodation</DialogTitle>
@@ -270,12 +306,26 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
 
               <FormField
                 control={form.control}
+                name="amenities"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Amenities (comma-separated)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., WiFi, Kitchen, Pool" {...field} disabled={isSaving || isGeneratingDescription} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            
+              <FormField
+                control={form.control}
                 name="descriptionPrompt"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Description Prompt/Keywords (Optional)</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g., romantic getaway, family-friendly, ocean views" {...field} disabled={isSaving || isGeneratingDescription} />
+                      <Input placeholder="e.g., romantic getaway, family-friendly" {...field} disabled={isSaving || isGeneratingDescription} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -299,57 +349,58 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   <FormItem>
                     <FormLabel>Full Description</FormLabel>
                     <FormControl>
-                      <Textarea rows={5} placeholder="Detailed description of the property... or let AI generate it!" {...field} disabled={isSaving || isGeneratingDescription} />
+                      <Textarea rows={5} placeholder="Detailed description..." {...field} disabled={isSaving || isGeneratingDescription} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="thumbnailImage"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Thumbnail Image URL</FormLabel>
-                    <FormControl>
-                      <Input placeholder="https://placehold.co/300x200.png?data-ai-hint=your hint" {...field} disabled={isSaving} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+              
+              {/* Thumbnail Image Upload */}
+              <FormItem>
+                <FormLabel htmlFor="thumbnailImage-input">Thumbnail Image</FormLabel>
+                <FormControl>
+                  <Input 
+                    id="thumbnailImage-input"
+                    type="file" 
+                    accept="image/*"
+                    onChange={(e) => setThumbnailFile(e.target.files ? e.target.files[0] : null)}
+                    disabled={isSaving}
+                    className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+                  />
+                </FormControl>
+                {thumbnailFile && <p className="text-sm text-muted-foreground mt-1">Selected: {thumbnailFile.name}</p>}
+                <FormMessage>{form.formState.errors.thumbnailImage?.message}</FormMessage>
+              </FormItem>
+
+              {/* Additional Images Upload */}
+              <FormItem>
+                <FormLabel htmlFor="additionalImages-input">Additional Images (select multiple)</FormLabel>
+                <FormControl>
+                  <Input 
+                    id="additionalImages-input"
+                    type="file" 
+                    multiple 
+                    accept="image/*"
+                    onChange={(e) => setAdditionalFiles(e.target.files)}
+                    disabled={isSaving}
+                    className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+                  />
+                </FormControl>
+                 {additionalFiles && additionalFiles.length > 0 && (
+                  <ul className="list-disc list-inside text-sm text-muted-foreground mt-1">
+                    {Array.from(additionalFiles).map(file => <li key={file.name}>{file.name}</li>)}
+                  </ul>
                 )}
-              />
-               <FormField
-                control={form.control}
-                name="images"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Additional Image URLs (comma-separated)</FormLabel>
-                    <FormControl>
-                      <Textarea rows={2} placeholder="https://placehold.co/600x400.png?data-ai-hint=hint1, https://placehold.co/600x400.png?data-ai-hint=hint2" {...field} disabled={isSaving} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="amenities"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Amenities (comma-separated)</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., WiFi, Kitchen, Pool" {...field} disabled={isSaving || isGeneratingDescription} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                <FormMessage>{form.formState.errors.images?.message}</FormMessage>
+              </FormItem>
+
               <DialogFooter className="pt-4">
                 <DialogClose asChild>
                     <Button type="button" variant="outline" disabled={isSaving || isGeneratingDescription}>Cancel</Button>
                 </DialogClose>
                 <Button type="submit" disabled={isSaving || isGeneratingDescription}>
-                  {(isSaving) && <Loader2 className="animate-spin mr-2" />}
+                  {isSaving && <Loader2 className="animate-spin mr-2" />}
                   {isSaving ? "Saving..." : "Save Accommodation"}
                 </Button>
               </DialogFooter>

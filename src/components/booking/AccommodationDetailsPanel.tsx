@@ -5,7 +5,7 @@ import type { Accommodation } from "@/lib/types";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription as ShadCardDescription, CardFooter } from "@/components/ui/card"; // Renamed CardDescription to avoid conflict
+import { Card, CardContent, CardHeader, CardTitle, CardDescription as ShadCardDescription, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -22,17 +22,21 @@ interface AccommodationDetailsPanelProps {
   isSheet?: boolean;
 }
 
-// Helper to parse image URL and hint from mock data structure
+// Helper to parse image URL and attempt to get data-ai-hint if it's a placeholder URL
 const parseImageParts = (urlWithHint: string = '') => {
   if (!urlWithHint) return { src: 'https://placehold.co/600x400.png', hint: 'placeholder image' };
-  const parts = urlWithHint.split('?');
-  const src = parts[0];
+  const src = urlWithHint.split('?')[0];
   let hint = 'accommodation image'; // Default hint
-  if (parts.length > 1) {
-    const params = new URLSearchParams(parts[1]);
-    hint = params.get('data-ai-hint') || hint;
+  try {
+    const urlObj = new URL(urlWithHint); // Use original URL to parse params
+    const hintParam = urlObj.searchParams.get('data-ai-hint');
+    if (hintParam) {
+        hint = hintParam.split(' ').slice(0, 2).join(' ');
+    }
+  } catch (e) {
+    // If it's not a valid URL (e.g., a Firebase Storage URL), this will fail, which is fine.
+    // We keep the default hint in this case.
   }
-  hint = hint.split(' ').slice(0, 2).join(' ');
   return { src, hint };
 };
 
@@ -57,7 +61,9 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     console.log("Booking details:", { accommodationId: accommodation.id, dateRange });
   };
 
-  const mainImageParts = parseImageParts(accommodation.images[currentImageIndex]);
+  // Ensure accommodation.images exists and has items before trying to access currentImageIndex
+  const safeImages = accommodation.images && accommodation.images.length > 0 ? accommodation.images : ["https://placehold.co/600x400.png?data-ai-hint=default image"];
+  const mainImageParts = parseImageParts(safeImages[currentImageIndex % safeImages.length]); // Use modulo to prevent out of bounds
   const today = startOfToday();
 
   const modifiers = {
@@ -117,21 +123,21 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
             />
           </div>
 
-          {accommodation.images.length > 1 && (
+          {safeImages.length > 1 && (
             <div className="mb-4">
               <ScrollArea className="w-full whitespace-nowrap rounded-md">
                 <div className="flex space-x-2 p-1">
-                  {accommodation.images.map((imgStr, index) => {
+                  {safeImages.map((imgStr, index) => {
                     const thumbParts = parseImageParts(imgStr);
                     return (
                       <button
                         key={index}
                         type="button"
                         className={`w-24 h-16 relative rounded-md overflow-hidden shrink-0 group focus:outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring ${
-                          index === currentImageIndex ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-primary/70'
+                          index === (currentImageIndex % safeImages.length) ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-primary/70'
                         }`}
                         onClick={() => setCurrentImageIndex(index)}
-                        aria-label={`View image ${index + 1} of ${accommodation.images.length}`}
+                        aria-label={`View image ${index + 1} of ${safeImages.length}`}
                       >
                         <Image
                           src={thumbParts.src}
@@ -150,7 +156,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           )}
           
           <h4 className="font-semibold text-lg mb-2 mt-4">About this place</h4>
-          <p className="text-sm text-muted-foreground mb-4">{accommodation.description}</p> {/* formerly longDescription */}
+          <p className="text-sm text-muted-foreground mb-4">{accommodation.description}</p>
           
           <Separator className="my-4" />
           

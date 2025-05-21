@@ -11,7 +11,22 @@ interface AccommodationItemProps {
   isSelected: boolean;
 }
 
+// Helper to extract data-ai-hint from URL query parameters if present
+const getAiHintFromUrl = (url: string): string | undefined => {
+  try {
+    const urlObj = new URL(url);
+    return urlObj.searchParams.get('data-ai-hint') || undefined;
+  } catch (e) {
+    // Not a valid URL or no query params
+    return undefined;
+  }
+};
+
+
 export function AccommodationItem({ accommodation, onSelect, isSelected }: AccommodationItemProps) {
+  const thumbnailUrl = accommodation.thumbnailImage.split('?')[0]; // Use base URL for src
+  const aiHint = getAiHintFromUrl(accommodation.thumbnailImage) || 'accommodation thumbnail';
+
   return (
     <Card
       className={cn(
@@ -19,26 +34,21 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
         isSelected ? "ring-2 ring-primary border-primary" : "border-border"
       )}
       onClick={() => onSelect(accommodation)}
-      data-ai-hint="accommodation item"
+      data-ai-hint="accommodation item" // General hint for the card itself
     >
       <CardContent className="p-0 md:flex">
         <div className="md:w-1/3 relative h-48 md:h-auto">
           <Image
-            src={accommodation.thumbnailImage.split('?')[0]}
+            src={thumbnailUrl}
             alt={accommodation.name}
             layout="fill"
             objectFit="cover"
             className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
-            data-ai-hint={new URLSearchParams(accommodation.thumbnailImage.split('?')[1] || '').get('data-ai-hint') || 'accommodation thumbnail'}
+            data-ai-hint={aiHint} // Specific hint for the image
           />
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
           <h3 className="text-xl font-semibold text-primary-foreground hover:text-primary">{accommodation.name}</h3>
-          {/* accommodation.title was removed, so this line is removed. 
-              If a short description is still needed, consider using a truncated version of accommodation.description 
-              or adding a new dedicated field if the user requests it later.
-          */}
-          {/* <p className="text-sm font-medium text-foreground">{accommodation.title}</p> */}
           <div className="flex items-center text-sm text-muted-foreground gap-4">
             <div className="flex items-center gap-1">
               <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />

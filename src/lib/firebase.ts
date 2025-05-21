@@ -3,6 +3,7 @@
 import { initializeApp, getApps, getApp, type FirebaseOptions } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
+import { getStorage } from 'firebase/storage'; // Added for Firebase Storage
 import { getAnalytics, isSupported, type Analytics } from "firebase/analytics";
 
 const firebaseConfigValues = {
@@ -34,7 +35,6 @@ const firebaseConfig: FirebaseOptions = firebaseConfigValues;
 // Initialize Firebase
 let app;
 if (!getApps().length) {
-  // This check is a bit redundant if the console logs above show issues, but good for belt-and-suspenders.
   if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId) {
     console.error(
       'Firebase Initialization Error: CRITICAL - One or more essential environment variables (apiKey, authDomain, projectId) are effectively missing or undefined in the firebaseConfig object JUST BEFORE initializeApp. ' +
@@ -57,8 +57,6 @@ if (!getApps().length) {
         appId: firebaseConfig.appId ? 'Exists' : 'MISSING',
         measurementId: firebaseConfig.measurementId ? 'Exists' : 'MISSING/Not Provided'
     });
-    // Depending on the environment, you might want to throw the error to halt execution
-    // throw error; 
   }
 } else {
   app = getApp();
@@ -66,11 +64,12 @@ if (!getApps().length) {
 }
 
 const db = getFirestore(app);
-const auth = getAuth(app); 
+const auth = getAuth(app);
+const storage = getStorage(app); // Initialize Firebase Storage
 
 let analytics: Analytics | undefined;
 
-if (typeof window !== 'undefined') { // Ensure this only runs on the client-side for analytics
+if (typeof window !== 'undefined') {
   isSupported().then((supported) => {
     if (supported) {
       if (firebaseConfig.measurementId) {
@@ -80,16 +79,11 @@ if (typeof window !== 'undefined') { // Ensure this only runs on the client-side
         } catch (e) {
           console.error("Error initializing Firebase Analytics:", e);
         }
-      } else {
-        // This is not an error, just a warning as measurementId is optional
-        // console.warn("Firebase Analytics: measurementId is missing in firebaseConfig. Firebase Analytics will not be initialized.");
       }
-    } else {
-      // console.warn("Firebase Analytics: Not supported in this environment.");
     }
   }).catch(e => {
     console.error("Error checking Firebase Analytics support:", e);
   });
 }
 
-export { app, db, auth, analytics };
+export { app, db, auth, storage, analytics }; // Export storage

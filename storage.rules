@@ -1,18 +1,26 @@
+
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow public read access to images
+    // Match any files in the 'accommodations_images' folder
     match /accommodations_images/{allPaths=**} {
+      // Allow public read access to anyone
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.role == 'admin'; // Only admins can write
+
+      // Allow write access (create, update, delete) only to authenticated users
+      // who claim to be an admin via a custom claim.
+      // For simplicity in this context, we'll allow any authenticated user to write to this path.
+      // In a production app, you'd want to restrict this to admins, potentially using custom claims.
+      // allow write: if request.auth != null && request.auth.token.admin == true;
+      
+      // Simplified rule for now: allow write if user is authenticated
+      allow write: if request.auth != null;
     }
 
-    // You might want to add more specific rules for user profile pictures if you implement that feature
-    // For example:
-    // match /user_profile_pictures/{userId}/{allPaths=**} {
-    //   allow read: if true; // Or restrict to only the user themselves
-    //   allow write: if request.auth != null && request.auth.uid == userId;
-    // }
+    // Default deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
   }
 }

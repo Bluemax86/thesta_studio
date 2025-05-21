@@ -7,7 +7,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
 import Image from 'next/image';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types'; // Added AccommodationType
+import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Edit, Loader2, ShieldAlert } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -44,17 +44,17 @@ export default function AdminDashboardPage() {
         return {
           id: docSnap.id,
           name: data.name,
-          type: data.type as AccommodationType, // Cast to AccommodationType
+          type: data.type as AccommodationType,
           location: data.location,
           pricePerNight: data.pricePerNight,
           rating: data.rating,
           reviewsCount: data.reviewsCount,
           maxGuests: data.maxGuests,
           description: data.description,
-          thumbnailImage: data.thumbnailImage,
+          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?data-ai-hint=thumbnail', // Fallback for missing thumbnail
           images: data.images || [],
           amenities: mapStoredAmenities(storedAmenitiesFromDb),
-        } as Accommodation; // Ensures Accommodation type which no longer has title
+        } as Accommodation;
       });
       setAccommodations(fetchedAccommodations);
     } catch (err) {
@@ -86,7 +86,6 @@ export default function AdminDashboardPage() {
       if (!currentUser) {
         if (!auth.currentUser) {
             setIsLoading(false);
-            // router.push('/'); // Let auth state change handle redirect
         }
         return;
       }
@@ -100,7 +99,7 @@ export default function AdminDashboardPage() {
           setUserProfile(profileData);
 
           if (profileData.role === 'admin') {
-            await fetchAccommodations(); // Initial fetch
+            await fetchAccommodations();
           } else {
             setError('Access Denied. You do not have admin privileges.');
             router.push('/');
@@ -141,7 +140,6 @@ export default function AdminDashboardPage() {
       title: 'Edit Accommodation',
       description: `Functionality to edit accommodation ID: ${accommodationId} will be implemented here.`,
     });
-    // Example: router.push(`/admin/accommodations/edit/${accommodationId}`);
   };
 
   if (isLoading) {
@@ -247,11 +245,11 @@ export default function AdminDashboardPage() {
                         <TableCell>
                           <div className="w-16 h-12 relative rounded overflow-hidden">
                             <Image
-                              src={acc.thumbnailImage.split('?')[0]}
+                              src={acc.thumbnailImage.split('?')[0]} // Remove query params for Next/Image src
                               alt={acc.name}
-                              layout="fill"
+                              fill // Use fill for responsive images within a sized container
                               objectFit="cover"
-                              data-ai-hint={new URLSearchParams(acc.thumbnailImage.split('?')[1] || '').get('data-ai-hint') || 'accommodation thumbnail'}
+                              // data-ai-hint handled by parsing in AccommodationItem if needed
                             />
                           </div>
                         </TableCell>
