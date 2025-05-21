@@ -4,13 +4,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { addDoc, collection } from "firebase/firestore";
-import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage"; // Firebase Storage imports
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
+import { ImageUploadArea } from "./ImageUploadArea"; // Import the new component
 
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +43,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-// Zod schema remains the same, expecting URLs after upload
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
@@ -52,6 +52,7 @@ const formSchema = z.object({
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
+  // No direct form fields for images/thumbnail now, handled by ImageUploadArea
 });
 
 type AddAccommodationFormValues = z.infer<typeof formSchema>;
@@ -67,8 +68,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
   
-  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
-  const [additionalFiles, setAdditionalFiles] = useState<FileList | null>(null);
+  const [thumbnailToUpload, setThumbnailToUpload] = useState<File | null>(null);
+  const [additionalImagesToUpload, setAdditionalImagesToUpload] = useState<File[]>([]);
 
   const form = useForm<AddAccommodationFormValues>({
     resolver: zodResolver(formSchema),
@@ -83,6 +84,11 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       description: "",
     },
   });
+
+  const handleImageFilesChange = useCallback((thumbnailFile: File | null, additionalFiles: File[]) => {
+    setThumbnailToUpload(thumbnailFile);
+    setAdditionalImagesToUpload(additionalFiles);
+  }, []);
 
   const uploadFile = async (file: File, path: string): Promise<string> => {
     const fileRef = storageRef(storage, path);
@@ -130,44 +136,52 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     let uploadedThumbnailUrl: string | undefined = undefined;
     const uploadedImageUrls: string[] = [];
 
+    if (!thumbnailToUpload && additionalImagesToUpload.length === 0) {
+        toast({
+            title: "No Images Selected",
+            description: "Please upload at least one image for the accommodation.",
+            variant: "destructive",
+        });
+        setIsSaving(false);
+        return;
+    }
+
     try {
-      // Upload thumbnail image if selected
-      if (thumbnailFile) {
+      if (thumbnailToUpload) {
         const timestamp = Date.now();
-        const thumbnailPath = `accommodations_images/${timestamp}_${thumbnailFile.name}`;
-        uploadedThumbnailUrl = await uploadFile(thumbnailFile, thumbnailPath);
+        const thumbnailPath = `accommodations_images/${timestamp}_${thumbnailToUpload.name}`;
+        uploadedThumbnailUrl = await uploadFile(thumbnailToUpload, thumbnailPath);
       }
 
-      // Upload additional images if selected
-      if (additionalFiles && additionalFiles.length > 0) {
-        for (let i = 0; i < additionalFiles.length; i++) {
-          const file = additionalFiles[i];
-          const timestamp = Date.now();
-          const imagePath = `accommodations_images/${timestamp}_${file.name}`;
-          const downloadURL = await uploadFile(file, imagePath);
-          uploadedImageUrls.push(downloadURL);
-        }
+      for (const file of additionalImagesToUpload) {
+        const timestamp = Date.now();
+        const imagePath = `accommodations_images/${timestamp}_${file.name}`;
+        const downloadURL = await uploadFile(file, imagePath);
+        uploadedImageUrls.push(downloadURL);
       }  
       
-      // Determine the final thumbnail URL
       let finalThumbnailUrl: string;
       if (uploadedThumbnailUrl) {
         finalThumbnailUrl = uploadedThumbnailUrl;
       } else if (uploadedImageUrls.length > 0) {
-        finalThumbnailUrl = uploadedImageUrls[0]; // Use first additional image as thumbnail
+        finalThumbnailUrl = uploadedImageUrls[0]; 
+         // If only additional images were provided, and no specific thumbnail,
+         // the first of these additional images is also part of the 'images' array.
       } else {
-        // If no images uploaded at all, use a placeholder. This ensures thumbnailImage is always defined.
+        // This case should be prevented by the check above, but as a fallback:
         finalThumbnailUrl = "https://placehold.co/300x200.png?text=No+Image&data-ai-hint=placeholder";
-        toast({
-          title: "No Images Uploaded",
-          description: "Using placeholder image for thumbnail. Consider adding images.",
-          variant: "default" // Using 'default' variant for informational toast
-        });
       }
       
-      // Ensure images array has at least one placeholder if empty, otherwise use uploaded images.
-      const finalImageUrls = uploadedImageUrls.length > 0 
-        ? uploadedImageUrls 
+      // Construct the final images array. If a thumbnail was uploaded and it's different from additional images,
+      // it should typically be included in the 'images' array as well, often as the first one.
+      let allUploadedUrls = [];
+      if (uploadedThumbnailUrl) allUploadedUrls.push(uploadedThumbnailUrl);
+      allUploadedUrls.push(...uploadedImageUrls);
+      // Remove duplicates if the thumbnail was also in additionalImages implicitly (e.g., first of additional set as thumb)
+      const uniqueImageUrls = Array.from(new Set(allUploadedUrls));
+
+      const finalImageUrls = uniqueImageUrls.length > 0 
+        ? uniqueImageUrls 
         : [ "https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view" ];
 
 
@@ -192,13 +206,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       
       toast({ title: "Accommodation Added", description: `${values.name} has been successfully added.` });
       form.reset();
-      setThumbnailFile(null);
-      setAdditionalFiles(null);
-      
-      const thumbInput = document.getElementById('thumbnailImage-input') as HTMLInputElement;
-      if (thumbInput) thumbInput.value = '';
-      const addImagesInput = document.getElementById('additionalImages-input') as HTMLInputElement;
-      if (addImagesInput) addImagesInput.value = '';
+      setThumbnailToUpload(null);
+      setAdditionalImagesToUpload([]);
+      // Resetting ImageUploadArea would ideally be done via a key change or internal reset method if available
 
       onAccommodationAdded();
     } catch (error) {
@@ -212,8 +222,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   const handleDialogClose = (open: boolean) => {
     if (!open) {
         form.reset();
-        setThumbnailFile(null);
-        setAdditionalFiles(null);
+        setThumbnailToUpload(null);
+        setAdditionalImagesToUpload([]);
     }
     onOpenChange(open);
   }
@@ -311,6 +321,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                 />
               </div>
 
+              {/* Image Upload Area */}
+              <ImageUploadArea onFilesChange={handleImageFilesChange} maxImages={10} />
+              
               <FormField
                 control={form.control}
                 name="amenities"
@@ -363,41 +376,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                 )}
               />
               
-              <FormItem>
-                <FormLabel htmlFor="thumbnailImage-input">Thumbnail Image</FormLabel>
-                <FormControl>
-                  <Input 
-                    id="thumbnailImage-input"
-                    type="file" 
-                    accept="image/*"
-                    onChange={(e) => setThumbnailFile(e.target.files ? e.target.files[0] : null)}
-                    disabled={isSaving}
-                    className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-                  />
-                </FormControl>
-                {thumbnailFile && <p className="text-sm text-muted-foreground mt-1">Selected: {thumbnailFile.name}</p>}
-              </FormItem>
-
-              <FormItem>
-                <FormLabel htmlFor="additionalImages-input">Additional Images (select multiple)</FormLabel>
-                <FormControl>
-                  <Input 
-                    id="additionalImages-input"
-                    type="file" 
-                    multiple 
-                    accept="image/*"
-                    onChange={(e) => setAdditionalFiles(e.target.files)}
-                    disabled={isSaving}
-                    className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-                  />
-                </FormControl>
-                 {additionalFiles && additionalFiles.length > 0 && (
-                  <ul className="list-disc list-inside text-sm text-muted-foreground mt-1">
-                    {Array.from(additionalFiles).map(file => <li key={file.name}>{file.name}</li>)}
-                  </ul>
-                )}
-              </FormItem>
-
               <DialogFooter className="pt-4">
                 <DialogClose asChild>
                     <Button type="button" variant="outline" disabled={isSaving || isGeneratingDescription}>Cancel</Button>
@@ -414,5 +392,3 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     </Dialog>
   );
 }
-
-    
