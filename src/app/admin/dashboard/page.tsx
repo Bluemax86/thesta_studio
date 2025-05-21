@@ -240,35 +240,40 @@ export default function AdminDashboardPage() {
                     </TableRow>
                   </ShadTableHeader>
                   <TableBody>
-                    {accommodations.map((acc) => (
-                      <TableRow key={acc.id}>
-                        <TableCell>
-                          <div className="w-16 h-12 relative rounded overflow-hidden">
-                            <Image
-                              src={acc.thumbnailImage.split('?')[0]} // Remove query params for Next/Image src
-                              alt={acc.name}
-                              fill // Use fill for responsive images within a sized container
-                              objectFit="cover"
-                              // data-ai-hint handled by parsing in AccommodationItem if needed
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-medium">{acc.name}</TableCell>
-                        <TableCell>{acc.type}</TableCell>
-                        <TableCell>{acc.location}</TableCell>
-                        <TableCell className="text-right text-accent font-semibold">${acc.pricePerNight}</TableCell>
-                        <TableCell className="text-center">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEditAccommodation(acc.id)}
-                            aria-label={`Edit ${acc.name}`}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {accommodations.map((acc) => {
+                      const imgSrc = acc.thumbnailImage ? acc.thumbnailImage.split('?')[0] : 'https://placehold.co/80x60.png?text=No+Image';
+                      const isFirebaseStorageUrl = imgSrc.includes('firebasestorage.googleapis.com');
+                      
+                      return (
+                        <TableRow key={acc.id}>
+                          <TableCell>
+                            <div className="w-16 h-12 relative rounded overflow-hidden">
+                              <Image
+                                src={imgSrc}
+                                alt={acc.name}
+                                fill
+                                objectFit="cover"
+                                unoptimized={isFirebaseStorageUrl} // Temporarily disable optimization for Firebase Storage images
+                              />
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-medium">{acc.name}</TableCell>
+                          <TableCell>{acc.type}</TableCell>
+                          <TableCell>{acc.location}</TableCell>
+                          <TableCell className="text-right text-accent font-semibold">${acc.pricePerNight}</TableCell>
+                          <TableCell className="text-center">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleEditAccommodation(acc.id)}
+                              aria-label={`Edit ${acc.name}`}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
