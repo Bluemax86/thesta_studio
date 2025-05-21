@@ -7,6 +7,7 @@ import * as z from "zod";
 import { createUserWithEmailAndPassword, type AuthError } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { useState } from 'react'; // Added import for useState
 
 import { Button } from "@/components/ui/button";
 import {
