@@ -1,5 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
+import type { Timestamp } from 'firebase/firestore';
 
 export interface Amenity {
   name: string;
@@ -15,13 +16,11 @@ export interface Accommodation {
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  title: string; // Short description/title for list item. Was 'description'
-  description: string; // Detailed description for details panel. Was 'longDescription'
+  title: string; // Short description/title for list item.
+  description: string; // Detailed description for details panel.
   thumbnailImage: string; // URL for list item
   images: string[]; // URLs for details panel gallery
   amenities: Array<{ name: string }>; // Stored as array of objects with name property in Firestore
-  // The 'availability' field has been removed from here.
-  // It will now be managed in a separate 'availability' collection.
 }
 
 export interface ParsedAccommodationRequest {
@@ -53,5 +52,6 @@ export interface UserProfile {
   email: string | null;
   fullName: string;
   role: "customer" | "admin";
-  createdAt: Date; // Or Firestore Timestamp
+  createdAt: Timestamp; // Use Firestore Timestamp for values from the server
 }
+

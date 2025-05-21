@@ -7,7 +7,7 @@ import * as z from "zod";
 import { createUserWithEmailAndPassword, type AuthError } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
-import { useState } from 'react'; // Added import for useState
+import { useState } from 'react';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -55,19 +55,17 @@ export function SignupForm() {
       const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
 
-      const userProfile: UserProfile = {
+      // Prepare user profile data, omitting createdAt as it's set by serverTimestamp
+      const userProfileData: Omit<UserProfile, 'createdAt'> = {
         uid: user.uid,
         email: user.email,
         fullName: values.fullName,
         role: values.role,
-        createdAt: new Date(), // Will be converted to Firestore Timestamp by setDoc
       };
 
       // Firestore recommends using serverTimestamp for consistency across clients
-      // However, for simplicity in this client-side only operation, new Date() is acceptable.
-      // For more robust applications, consider Cloud Functions for profile creation to use serverTimestamp().
       await setDoc(doc(db, "profiles", user.uid), {
-        ...userProfile,
+        ...userProfileData,
         createdAt: serverTimestamp(), // Use server timestamp for consistency
       });
 
@@ -86,9 +84,14 @@ export function SignupForm() {
       } else if (authError.code === "auth/weak-password") {
         errorMessage = "The password is too weak. Please choose a stronger password.";
       } else if (authError.message) {
-        errorMessage = authError.message;
+        // Check if it's a Firestore permission error
+        if (error instanceof Error && (error.message.includes('PERMISSION_DENIED') || error.message.includes('Missing or insufficient permissions'))) {
+            errorMessage = `Firestore permission denied when creating profile. Please check Firestore rules. Original: ${authError.message}`;
+        } else {
+            errorMessage = authError.message;
+        }
       }
-      console.error("Signup error:", authError);
+      console.error("Signup error:", error); // Log the full error object
       toast({
         title: "Sign Up Failed",
         description: errorMessage,
@@ -197,3 +200,4 @@ export function SignupForm() {
     </Form>
   );
 }
+
