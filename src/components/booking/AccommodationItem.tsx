@@ -29,12 +29,16 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             layout="fill"
             objectFit="cover"
             className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
-            data-ai-hint={new URLSearchParams(accommodation.thumbnailImage.split('?')[1]).get('data-ai-hint') || 'accommodation thumbnail'}
+            data-ai-hint={new URLSearchParams(accommodation.thumbnailImage.split('?')[1] || '').get('data-ai-hint') || 'accommodation thumbnail'}
           />
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
           <h3 className="text-xl font-semibold text-primary-foreground hover:text-primary">{accommodation.name}</h3>
-          <p className="text-sm font-medium text-foreground">{accommodation.title}</p> {/* Use title here */}
+          {/* accommodation.title was removed, so this line is removed. 
+              If a short description is still needed, consider using a truncated version of accommodation.description 
+              or adding a new dedicated field if the user requests it later.
+          */}
+          {/* <p className="text-sm font-medium text-foreground">{accommodation.title}</p> */}
           <div className="flex items-center text-sm text-muted-foreground gap-4">
             <div className="flex items-center gap-1">
               <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />

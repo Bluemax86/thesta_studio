@@ -11,7 +11,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import type { Accommodation, AvailabilityData } from '@/lib/types';
+import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types'; // Added AccommodationType
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc, QueryConstraint } from 'firebase/firestore';
@@ -118,18 +118,17 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       return {
         id: docSnapshot.id,
         name: data.name,
-        type: data.type,
+        type: data.type as AccommodationType, // Cast to AccommodationType
         location: data.location,
         pricePerNight: data.pricePerNight,
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        title: data.title,
         description: data.description,
         thumbnailImage: data.thumbnailImage,
         images: data.images,
         amenities: mapStoredAmenities(storedAmenitiesFromDb),
-      } as Accommodation;
+      } as Accommodation; // Accommodation type will now enforce correct fields
     });
 
     // Date-based filtering using the new availability collection

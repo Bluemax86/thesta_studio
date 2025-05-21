@@ -7,7 +7,8 @@ import * as z from "zod";
 import { useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Accommodation } from "@/lib/types";
+import type { Accommodation, AccommodationType } from "@/lib/types";
+import { ACCOMMODATION_TYPES } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,18 +31,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, PlusCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
-  type: z.string().min(3, { message: "Type must be at least 3 characters." }),
+  type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
   location: z.string().min(3, { message: "Location must be at least 3 characters." }),
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
-  title: z.string().min(10, { message: "Title must be at least 10 characters." }),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
   thumbnailImage: z.string().url({ message: "Please enter a valid URL." }).refine(
-    (val) => val.startsWith("https://placehold.co/") || val.startsWith("https://images.unsplash.com/"), // Allow unsplash or placehold.co
+    (val) => val.startsWith("https://placehold.co/") || val.startsWith("https://images.unsplash.com/"),
     "URL must be from placehold.co or unsplash.com. Include ?data-ai-hint=keyword for placeholders."
   ),
   images: z.string().min(1, {message: "Please provide at least one image URL."}), // Comma-separated URLs
@@ -64,11 +71,10 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
-      type: "",
+      type: "Villa",
       location: "",
       pricePerNight: 100,
       maxGuests: 2,
-      title: "",
       description: "",
       thumbnailImage: "https://placehold.co/300x200.png?data-ai-hint=new accommodation",
       images: "https://placehold.co/600x400.png?data-ai-hint=main view, https://placehold.co/600x400.png?data-ai-hint=interior",
@@ -82,14 +88,21 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
       const imagesArray = values.images.split(',').map(img => img.trim()).filter(i => i);
 
+      // Ensure type safety based on AccommodationType
+      const accommodationType: AccommodationType = values.type;
+
       const newAccommodationData: Omit<Accommodation, 'id'> = {
-        ...values,
+        name: values.name,
+        type: accommodationType,
+        location: values.location,
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
+        description: values.description,
+        thumbnailImage: values.thumbnailImage,
+        images: imagesArray,
+        amenities: amenitiesArray,
         rating: 0, // Default for new accommodation
         reviewsCount: 0, // Default for new accommodation
-        amenities: amenitiesArray,
-        images: imagesArray,
         // createdAt: serverTimestamp(), // Consider adding if needed for sorting/tracking
       };
 
@@ -100,7 +113,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         description: `${values.name} has been successfully added.`,
       });
       form.reset();
-      onAccommodationAdded(); // This will trigger re-fetch and close dialog via onOpenChange
+      onAccommodationAdded();
     } catch (error) {
       console.error("Error adding accommodation:", error);
       const errorMessage = error instanceof Error ? error.message : "Failed to add accommodation.";
@@ -146,9 +159,20 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Type</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g., Villa, Cabin, Suite" {...field} disabled={isSaving} />
-                      </FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSaving}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select an accommodation type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {ACCOMMODATION_TYPES.map((type) => (
+                            <SelectItem key={type} value={type}>
+                              {type}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -195,19 +219,6 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   )}
                 />
               </div>
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Short Title / Tagline</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Cozy cabin in the heart of the forest." {...field} disabled={isSaving} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
               <FormField
                 control={form.control}
                 name="description"

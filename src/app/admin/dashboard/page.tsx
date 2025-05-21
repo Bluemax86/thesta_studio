@@ -7,7 +7,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
 import Image from 'next/image';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Accommodation } from '@/lib/types';
+import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types'; // Added AccommodationType
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Edit, Loader2, ShieldAlert } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
-import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog'; // Import the new dialog
+import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function AdminDashboardPage() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isDataLoading, setIsDataLoading] = useState(false); // Separate state for data (accommodations) loading
+  const [isDataLoading, setIsDataLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
@@ -44,18 +44,17 @@ export default function AdminDashboardPage() {
         return {
           id: docSnap.id,
           name: data.name,
-          type: data.type,
+          type: data.type as AccommodationType, // Cast to AccommodationType
           location: data.location,
           pricePerNight: data.pricePerNight,
           rating: data.rating,
           reviewsCount: data.reviewsCount,
           maxGuests: data.maxGuests,
-          title: data.title,
           description: data.description,
           thumbnailImage: data.thumbnailImage,
           images: data.images || [],
           amenities: mapStoredAmenities(storedAmenitiesFromDb),
-        } as Accommodation;
+        } as Accommodation; // Ensures Accommodation type which no longer has title
       });
       setAccommodations(fetchedAccommodations);
     } catch (err) {
@@ -122,7 +121,7 @@ export default function AdminDashboardPage() {
 
     if (currentUser) {
       fetchProfileAndInitialData();
-    } else if (!auth.currentUser && !isLoading) { // Only redirect if not loading and no currentUser (e.g. initial load no auth)
+    } else if (!auth.currentUser && !isLoading) { 
         router.push('/');
     }
   }, [currentUser, router, toast, fetchAccommodations, isLoading]);
@@ -133,8 +132,8 @@ export default function AdminDashboardPage() {
   };
 
   const handleAccommodationAdded = () => {
-    setIsAddDialogOpen(false); // Close dialog
-    fetchAccommodations(); // Re-fetch accommodations
+    setIsAddDialogOpen(false); 
+    fetchAccommodations(); 
   };
 
   const handleEditAccommodation = (accommodationId: string) => {
@@ -179,7 +178,6 @@ export default function AdminDashboardPage() {
   }
   
   if (!userProfile || userProfile.role !== 'admin') {
-    // This state ensures non-admins who somehow bypass other checks are denied
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
@@ -221,7 +219,7 @@ export default function AdminDashboardPage() {
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
                 </div>
             )}
-            {error && !isDataLoading && ( // Display error related to fetching accommodations if user is admin
+            {error && !isDataLoading && ( 
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
                 <p>{error}</p>
