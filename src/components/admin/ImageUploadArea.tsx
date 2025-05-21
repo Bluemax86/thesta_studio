@@ -33,18 +33,24 @@ export function ImageUploadArea({
   const [primaryImageId, setPrimaryImageId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Effect to inform parent about file changes
   useEffect(() => {
-    // Inform parent about file changes
     const primaryFile = stagedFiles.find(sf => sf.id === primaryImageId)?.file || null;
     const additionalFiles = stagedFiles.filter(sf => sf.id !== primaryImageId).map(sf => sf.file);
     onFilesChange(primaryFile, additionalFiles);
+  }, [stagedFiles, primaryImageId, onFilesChange]);
 
-    // Cleanup preview URLs
+  // Effect to manage lifecycle of preview URLs
+  // Cleans up URLs from the *previous* `stagedFiles` array when `stagedFiles` changes,
+  // or all current ones on unmount.
+  useEffect(() => {
+    const filesToCleanUp = stagedFiles; // Capture files for the current render
     return () => {
-      stagedFiles.forEach(sf => URL.revokeObjectURL(sf.previewUrl));
+      filesToCleanUp.forEach(sf => {
+        URL.revokeObjectURL(sf.previewUrl);
+      });
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stagedFiles, primaryImageId]); // onFilesChange should not be in deps to avoid cycles if parent rerenders
+  }, [stagedFiles]); // Only re-run if the stagedFiles array reference itself changes.
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -75,7 +81,9 @@ export function ImageUploadArea({
     if (newFiles.length > 0) {
       setStagedFiles(prev => {
         const updatedFiles = [...prev, ...newFiles];
-        if (!primaryImageId && updatedFiles.length > 0) {
+        // If no primary image is set yet, and we just added files, set the first new one as primary.
+        // Or, if all files were removed and then new ones are added, set the first new one.
+        if ((!primaryImageId && updatedFiles.length > 0) || (prev.length === 0 && updatedFiles.length > 0)) {
           setPrimaryImageId(updatedFiles[0].id);
         }
         return updatedFiles;
@@ -88,11 +96,12 @@ export function ImageUploadArea({
   };
 
   const handleRemoveImage = (idToRemove: string) => {
+    const fileToRemove = stagedFiles.find(sf => sf.id === idToRemove);
+    if (fileToRemove) {
+      URL.revokeObjectURL(fileToRemove.previewUrl); // Explicitly revoke URL of the removed file
+    }
+
     setStagedFiles(prev => {
-      const removedFile = prev.find(sf => sf.id === idToRemove);
-      if (removedFile) {
-        URL.revokeObjectURL(removedFile.previewUrl);
-      }
       const remainingFiles = prev.filter(sf => sf.id !== idToRemove);
       if (primaryImageId === idToRemove) {
         setPrimaryImageId(remainingFiles.length > 0 ? remainingFiles[0].id : null);
@@ -131,6 +140,9 @@ export function ImageUploadArea({
             <ImageIcon className="mx-auto h-12 w-12 text-muted-foreground/70" />
             <p className="mt-2 text-sm text-muted-foreground">
               Click to upload primary image or select from below.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              (Max {maxImages} images, {maxFileSizeMB}MB per image)
             </p>
           </div>
         )}
@@ -200,16 +212,18 @@ export function ImageUploadArea({
       />
        {stagedFiles.length > 0 && (
         <p className="text-xs text-muted-foreground">
-            Click on an image below to set it as the primary thumbnail. The primary image will be used as the main display image.
+            Click on an image below to set it as the primary thumbnail. The primary image will be used as the main display image for the listing.
         </p>
       )}
+       {stagedFiles.length === 0 && (
+         <p className="text-xs text-muted-foreground text-center">
+           No images selected. Click the "Add Image" button or the preview area above to upload.
+         </p>
+       )}
     </div>
   );
 }
 
-// Need to define FormLabel here if it's not globally available or passed as prop
-// For simplicity, assuming it's a simple label for this component's context.
-// In a real app, this would likely be from '@/components/ui/label'
 const FormLabel = ({ children, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) => (
   <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" {...props}>
     {children}
