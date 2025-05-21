@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
+import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog'; // Import the new dialog
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -23,41 +24,74 @@ export default function AdminDashboardPage() {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
-  const [isLoading, setIsLoading] = useState(true); // Start true until auth and profile are checked
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDataLoading, setIsDataLoading] = useState(false); // Separate state for data (accommodations) loading
   const [error, setError] = useState<string | null>(null);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
-  // Effect to handle Firebase auth state changes
+  const fetchAccommodations = useCallback(async () => {
+    setIsDataLoading(true);
+    setError(null);
+    try {
+      const accommodationsColRef = collection(db, 'accommodations');
+      const q = query(accommodationsColRef, orderBy('name'));
+      const querySnapshot = await getDocs(q);
+      const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
+        const data = docSnap.data();
+        const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
+          ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
+          : [];
+        return {
+          id: docSnap.id,
+          name: data.name,
+          type: data.type,
+          location: data.location,
+          pricePerNight: data.pricePerNight,
+          rating: data.rating,
+          reviewsCount: data.reviewsCount,
+          maxGuests: data.maxGuests,
+          title: data.title,
+          description: data.description,
+          thumbnailImage: data.thumbnailImage,
+          images: data.images || [],
+          amenities: mapStoredAmenities(storedAmenitiesFromDb),
+        } as Accommodation;
+      });
+      setAccommodations(fetchedAccommodations);
+    } catch (err) {
+      console.error('Error fetching accommodations:', err);
+      const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load accommodations.';
+      setError(fetchErrorMsg);
+      toast({ title: "Error", description: fetchErrorMsg, variant: "destructive" });
+    } finally {
+      setIsDataLoading(false);
+    }
+  }, [toast]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
-        // Profile fetching will be handled by the next useEffect,
-        // isLoading remains true until profile is fetched or fails.
       } else {
         setCurrentUser(null);
         setUserProfile(null);
-        setIsLoading(false); // Auth check complete, no user
+        setIsLoading(false);
         router.push('/');
       }
     });
     return () => unsubscribe();
   }, [router]);
 
-  // Effect to fetch user profile and accommodations if authenticated
   useEffect(() => {
-    const fetchProfileAndAccommodations = async () => {
+    const fetchProfileAndInitialData = async () => {
       if (!currentUser) {
-        // This case should ideally be caught by onAuthStateChanged redirecting,
-        // but as a safeguard, if currentUser becomes null here, stop loading.
-        if (!auth.currentUser) { // check if auth state is truly null
+        if (!auth.currentUser) {
             setIsLoading(false);
-            router.push('/');
+            // router.push('/'); // Let auth state change handle redirect
         }
         return;
       }
 
-      // We have a currentUser, now fetch their profile
-      // setIsLoading(true); // Already true by default or kept true from auth check
       try {
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
         const profileDocSnap = await getDoc(profileDocRef);
@@ -67,67 +101,40 @@ export default function AdminDashboardPage() {
           setUserProfile(profileData);
 
           if (profileData.role === 'admin') {
-            // User is admin, fetch accommodations
-            const accommodationsColRef = collection(db, 'accommodations');
-            const q = query(accommodationsColRef, orderBy('name'));
-            const querySnapshot = await getDocs(q);
-            const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
-              const data = docSnap.data();
-              const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
-                ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
-                : [];
-              return {
-                id: docSnap.id,
-                name: data.name,
-                type: data.type,
-                location: data.location,
-                pricePerNight: data.pricePerNight,
-                rating: data.rating,
-                reviewsCount: data.reviewsCount,
-                maxGuests: data.maxGuests,
-                title: data.title,
-                description: data.description,
-                thumbnailImage: data.thumbnailImage,
-                images: data.images || [],
-                amenities: mapStoredAmenities(storedAmenitiesFromDb),
-              } as Accommodation;
-            });
-            setAccommodations(fetchedAccommodations);
-            setError(null); // Clear any previous error
+            await fetchAccommodations(); // Initial fetch
           } else {
             setError('Access Denied. You do not have admin privileges.');
-            router.push('/'); // Redirect if not admin
+            router.push('/');
           }
         } else {
           setError('User profile not found.');
-          router.push('/'); // Redirect if profile not found
+          router.push('/');
         }
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
-        setError('Failed to load dashboard data. Please try again.');
-        if (err instanceof Error) {
-          toast({ title: "Error", description: err.message, variant: "destructive" });
-        }
-        // Potentially redirect on critical errors, or let error boundary show
+        const dashboardErrorMsg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
+        setError(dashboardErrorMsg);
+        toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
       } finally {
-        setIsLoading(false); // All checks and fetches are done
+        setIsLoading(false);
       }
     };
 
     if (currentUser) {
-      fetchProfileAndAccommodations();
+      fetchProfileAndInitialData();
+    } else if (!auth.currentUser && !isLoading) { // Only redirect if not loading and no currentUser (e.g. initial load no auth)
+        router.push('/');
     }
-    // If currentUser is null, the first useEffect already handles redirection
-    // and setting isLoading to false.
+  }, [currentUser, router, toast, fetchAccommodations, isLoading]);
 
-  }, [currentUser, router, toast]); // Only currentUser, router, toast as main deps
 
-  const handleAddAccommodation = () => {
-    toast({
-      title: 'Add Accommodation',
-      description: 'Functionality to add a new accommodation will be implemented here or on a new page.',
-    });
-    // Example: router.push('/admin/accommodations/new');
+  const handleAddAccommodationClick = () => {
+    setIsAddDialogOpen(true);
+  };
+
+  const handleAccommodationAdded = () => {
+    setIsAddDialogOpen(false); // Close dialog
+    fetchAccommodations(); // Re-fetch accommodations
   };
 
   const handleEditAccommodation = (accommodationId: string) => {
@@ -150,9 +157,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // Error state or non-admin state should be caught before rendering the main dashboard
-  // The redirects router.push('/') should handle this.
-  // If error is set AND user wasn't redirected (e.g. admin but data fetch failed for accommodations)
   if (error && (!userProfile || userProfile.role !== 'admin')) {
      return (
       <div className="flex flex-col min-h-screen">
@@ -161,7 +165,7 @@ export default function AdminDashboardPage() {
           <Card className="max-w-md mx-auto">
             <CardHeader>
               <CardTitle className="flex items-center justify-center text-destructive">
-                <ShieldAlert className="h-8 w-8 mr-2" /> {error === 'User profile not found.' || error.includes('Access Denied') ? 'Access Denied' : 'Error'}
+                <ShieldAlert className="h-8 w-8 mr-2" /> {error.includes('Access Denied') || error.includes('profile not found') ? 'Access Denied' : 'Error'}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -174,10 +178,8 @@ export default function AdminDashboardPage() {
     );
   }
   
-  // Final check: if somehow we are past loading, no error, but user isn't admin (should be rare due to redirects)
   if (!userProfile || userProfile.role !== 'admin') {
-    // This state should ideally not be reached if redirects are working.
-    // It acts as a final safety net if a non-admin somehow bypasses earlier checks without isLoading being true.
+    // This state ensures non-admins who somehow bypass other checks are denied
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
@@ -198,8 +200,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-
-  // If loading is false, no error, and user is admin, render dashboard:
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
@@ -210,20 +210,27 @@ export default function AdminDashboardPage() {
               <CardTitle className="text-2xl">Admin Dashboard</CardTitle>
               <CardDescription>Manage accommodations for Thesta.</CardDescription>
             </div>
-            <Button onClick={handleAddAccommodation} size="lg">
+            <Button onClick={handleAddAccommodationClick} size="lg">
               <PlusCircle className="mr-2 h-5 w-5" /> Add New Accommodation
             </Button>
           </CardHeader>
           <CardContent>
-            {error && ( // Display error related to fetching accommodations if user is admin
+            {isDataLoading && (
+                 <div className="flex items-center justify-center py-8">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
+                </div>
+            )}
+            {error && !isDataLoading && ( // Display error related to fetching accommodations if user is admin
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
                 <p>{error}</p>
               </div>
             )}
-            {accommodations.length === 0 && !error ? (
+            {!isDataLoading && accommodations.length === 0 && !error && (
               <p className="text-muted-foreground text-center py-8">No accommodations found. Click "Add New Accommodation" to get started.</p>
-            ) : !error && accommodations.length > 0 ? (
+            )}
+            {!isDataLoading && !error && accommodations.length > 0 && (
               <div className="overflow-x-auto">
                 <Table>
                   <ShadTableHeader>
@@ -269,10 +276,15 @@ export default function AdminDashboardPage() {
                   </TableBody>
                 </Table>
               </div>
-            ) : null }
+            )}
           </CardContent>
         </Card>
       </main>
+      <AddAccommodationDialog 
+        isOpen={isAddDialogOpen} 
+        onOpenChange={setIsAddDialogOpen} 
+        onAccommodationAdded={handleAccommodationAdded} 
+      />
     </div>
   );
 }
