@@ -71,7 +71,7 @@ export default function AdminDashboardPage() {
           maxGuests: data.maxGuests,
           description: data.description,
           thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
-          images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder'],
+          images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view'],
           amenities: mapStoredAmenities(storedAmenitiesFromDb),
         } as Accommodation;
       });
@@ -91,11 +91,10 @@ export default function AdminDashboardPage() {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
-        // setIsLoading(false) will be handled by the effect that fetches profile
+        // setIsLoading will be handled by the effect that fetches profile or this effect if no user
       } else {
         setCurrentUser(null);
         setUserProfile(null);
-        // setError("You must be logged in to view the admin dashboard."); // Optional: set error before redirect
         router.push('/');
         setIsLoading(false); // Auth check complete, no user, stop page loading.
       }
@@ -105,17 +104,21 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (!currentUser) {
-      // If there's no current user, this effect should not attempt to fetch profile data.
-      // The first effect (onAuthStateChanged) is responsible for setting isLoading = false
-      // and redirecting if no user is found after the initial auth check.
-      // If isLoading is true here, it means onAuthStateChanged hasn't finished resolving to 'no user' yet.
+      // If there's no current user, and the first effect hasn't already set isLoading to false (e.g., on initial load with no user),
+      // this effect might run. We want to ensure isLoading is false if there's no currentUser to process.
+      // However, the primary responsibility for isLoading=false on no user is in the first effect.
+      // This return is to prevent further processing if currentUser is null.
+      if (isLoading && !auth.currentUser) { // Double check against auth.currentUser for safety before setting isLoading to false
+          setIsLoading(false);
+      }
       return;
     }
 
-    // If currentUser is present, but page is not already loading (e.g. from first effect), set it.
-    // This handles cases where currentUser might change after initial load.
-    if (!isLoading) setIsLoading(true);
-
+    // If currentUser is set, ensure isLoading is true before starting async operations if not already set.
+    // This can happen if the first effect sets currentUser, and this effect runs immediately.
+    if (!isLoading) {
+        setIsLoading(true);
+    }
 
     const fetchProfileAndInitialData = async () => {
       try {
@@ -132,36 +135,22 @@ export default function AdminDashboardPage() {
           } else {
             setError('Access Denied. You do not have admin privileges.');
             router.push('/');
-            // setIsLoading(false) will be hit in finally, but redirect initiated
           }
         } else {
           setError('User profile not found.');
           router.push('/');
-           // setIsLoading(false) will be hit in finally, but redirect initiated
         }
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
         const dashboardErrorMsg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
         setError(dashboardErrorMsg);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
-        // Potentially redirect or let error display
-        // router.push('/');
       } finally {
         setIsLoading(false); // All checks/fetches related to this effect are done.
       }
     };
 
     fetchProfileAndInitialData();
-
-  }, [currentUser, fetchAccommodations, router, toast, isLoading]); // isLoading is intentionally kept here as a safeguard against race conditions if currentUser changes rapidly.
-                                                             // However, the primary loop concern is addressed by the internal logic.
-                                                             // More robustly, it should be removed if first effect guarantees isLoading state.
-                                                             // For now, let's test this slightly modified approach.
-                                                             // Re-evaluating the above: isLoading should NOT be a dependency here if the first effect handles initial loading correctly.
-                                                             // Let's remove it.
-
-  // Re-applying the crucial fix: remove isLoading from the dependency array of this effect.
-  // The previous comment was exploring, the definite fix is to remove it.
   }, [currentUser, fetchAccommodations, router, toast]);
 
 
@@ -188,7 +177,6 @@ export default function AdminDashboardPage() {
         return;
     }
 
-    // Set page-level isDataLoading for this operation, or a more specific loading state
     setIsDataLoading(true); 
     try {
       const availabilityQuery = query(
@@ -202,7 +190,6 @@ export default function AdminDashboardPage() {
         batch.delete(doc.ref);
       });
       await batch.commit();
-      // toast({ title: "Availability Cleared", description: `Availability records for ${accommodationToDelete.name} deleted.` }); // Can be noisy
 
       await deleteDoc(doc(db, 'accommodations', accommodationToDelete.id));
       
@@ -232,7 +219,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // If loading is complete, and there's an error, and it's an error that means we shouldn't show the dashboard
   if (error && (!userProfile || userProfile.role !== 'admin')) {
      return (
       <div className="flex flex-col min-h-screen">
@@ -255,8 +241,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // If loading is complete, no critical error, but user is still not a confirmed admin
-  // This state might be hit if error is null, but profile fetching led to non-admin or no profile
   if (!userProfile || userProfile.role !== 'admin') {
     return (
          <div className="flex flex-col min-h-screen">
@@ -278,7 +262,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // If we reach here, isLoading is false, no major error, userProfile exists and user is admin.
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
@@ -300,7 +283,7 @@ export default function AdminDashboardPage() {
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
                 </div>
             )}
-            {error && !isDataLoading && ( // Show non-critical errors for accommodations table
+            {error && !isDataLoading && (
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
                 <p>{error}</p>
@@ -309,7 +292,7 @@ export default function AdminDashboardPage() {
             {!isDataLoading && accommodations.length === 0 && !error && (
               <p className="text-muted-foreground text-center py-8">No accommodations found for your account. Click "Add New Accommodation" to get started.</p>
             )}
-            {!isDataLoading && accommodations.length > 0 && ( // Only show table if not data loading and accommodations exist
+            {!isDataLoading && accommodations.length > 0 && (
               <div className="overflow-x-auto">
                 <Table>
                   <ShadTableHeader>
