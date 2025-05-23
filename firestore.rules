@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -7,36 +8,37 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Allow public read access to accommodations and availability
+    // Allow public read access to accommodations
     match /accommodations/{accommodationId} {
       allow get, list: if true;
-      allow create: if request.auth.uid != null && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin';
-      allow update, delete: if request.auth.uid != null && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'; // Added for future edit/delete
+      allow create, update, delete: if request.auth != null && request.auth.token.role == 'admin';
     }
 
+    // Allow admin users to manage availability data
     match /availability/{availabilityId} {
-      allow get, list: if true;
-      allow create, update, delete: if request.auth.uid != null && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'; // Admins can manage availability
+      allow get, list: if true; // Public can read availability
+      allow create, update, delete: if request.auth != null && request.auth.token.role == 'admin';
     }
 
     // Rules for the 'profiles' collection
     match /profiles/{userId} {
-      allow get: if request.auth.uid == userId;
-      allow list: if false; // Generally, users shouldn't list all profiles
-
-      // Allow user to create their own profile if UID matches and it's their own UID in the doc.
-      // createdAt must be set by serverTimestamp.
-      allow create: if request.auth.uid == userId &&
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list: if false; // Generally, users should not be able to list all profiles
+      
+      // Users can create their own profile document if authenticated and IDs match
+      allow create: if request.auth != null && 
+                       request.auth.uid == userId &&
                        request.resource.data.uid == request.auth.uid &&
-                       request.resource.data.createdAt == request.time;
+                       request.resource.data.createdAt == request.time; // Ensure server timestamp
 
-      // Allow user to update their own profile, but not their UID, role, or createdAt.
-      allow update: if request.auth.uid == userId &&
-                       request.resource.data.uid == resource.data.uid &&
-                       request.resource.data.role == resource.data.role &&
-                       request.resource.data.createdAt == resource.data.createdAt;
+      // Users can update their own profile, but not their UID, role, or createdAt
+      allow update: if request.auth != null && 
+                       request.auth.uid == userId &&
+                       !(request.resource.data.uid != resource.data.uid) &&
+                       !(request.resource.data.role != resource.data.role) &&
+                       !(request.resource.data.createdAt != resource.data.createdAt);
                        
-      allow delete: if request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
   }
 }

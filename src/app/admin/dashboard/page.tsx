@@ -4,18 +4,28 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where } from 'firebase/firestore';
 import Image from 'next/image';
+import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert } from 'lucide-react';
+import { PlusCircle, MoreVertical, Trash2, Edit } from 'lucide-react'; // Added MoreVertical, Trash2
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from '@/hooks/use-toast';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
+import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog'; // New Dialog
+import { Loader2, ShieldAlert } from 'lucide-react';
+
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -28,6 +38,10 @@ export default function AdminDashboardPage() {
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [accommodationToDelete, setAccommodationToDelete] = useState<Accommodation | null>(null);
+
 
   const fetchAccommodations = useCallback(async () => {
     setIsDataLoading(true);
@@ -51,7 +65,7 @@ export default function AdminDashboardPage() {
           reviewsCount: data.reviewsCount,
           maxGuests: data.maxGuests,
           description: data.description,
-          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail', 
+          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
           images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder'],
           amenities: mapStoredAmenities(storedAmenitiesFromDb),
         } as Accommodation;
@@ -120,7 +134,7 @@ export default function AdminDashboardPage() {
 
     if (currentUser) {
       fetchProfileAndInitialData();
-    } else if (!auth.currentUser && !isLoading) { 
+    } else if (!auth.currentUser && !isLoading) {
         router.push('/');
     }
   }, [currentUser, router, toast, fetchAccommodations, isLoading]);
@@ -131,16 +145,51 @@ export default function AdminDashboardPage() {
   };
 
   const handleAccommodationAdded = () => {
-    setIsAddDialogOpen(false); 
-    fetchAccommodations(); 
+    setIsAddDialogOpen(false);
+    fetchAccommodations();
   };
 
-  const handleEditAccommodation = (accommodationId: string) => {
-    toast({
-      title: 'Edit Accommodation',
-      description: `Functionality to edit accommodation ID: ${accommodationId} will be implemented here.`,
-    });
+  const openDeleteDialog = (accommodation: Accommodation) => {
+    setAccommodationToDelete(accommodation);
+    setIsDeleteDialogOpen(true);
   };
+
+  const handleConfirmDelete = async () => {
+    if (!accommodationToDelete) return;
+
+    setIsDataLoading(true); // Reuse data loading state for delete operation
+    try {
+      // 1. Delete associated availability documents
+      const availabilityQuery = query(collection(db, "availability"), where("accommodationId", "==", accommodationToDelete.id));
+      const availabilitySnapshot = await getDocs(availabilityQuery);
+      const batch = writeBatch(db);
+      availabilitySnapshot.forEach(doc => {
+        batch.delete(doc.ref);
+      });
+      await batch.commit();
+      toast({ title: "Availability Cleared", description: `Availability records for ${accommodationToDelete.name} deleted.` });
+
+      // 2. Delete the accommodation document
+      await deleteDoc(doc(db, 'accommodations', accommodationToDelete.id));
+      
+      // TODO: Implement deletion of images from Firebase Storage
+      // This is more complex as it requires listing files or storing full paths.
+      // For now, only Firestore data is deleted.
+      // Consider a Cloud Function triggered by Firestore document deletion for robust image cleanup.
+
+      toast({ title: "Accommodation Deleted", description: `${accommodationToDelete.name} has been successfully deleted.` });
+      setAccommodationToDelete(null);
+      setIsDeleteDialogOpen(false);
+      fetchAccommodations(); // Refresh the list
+    } catch (error) {
+      console.error('Error deleting accommodation:', error);
+      const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
+      toast({ title: "Deletion Error", description: deleteErrorMsg, variant: "destructive" });
+    } finally {
+      setIsDataLoading(false);
+    }
+  };
+
 
   if (isLoading) {
     return (
@@ -174,7 +223,7 @@ export default function AdminDashboardPage() {
       </div>
     );
   }
-  
+
   if (!userProfile || userProfile.role !== 'admin') {
     return (
          <div className="flex flex-col min-h-screen">
@@ -217,7 +266,7 @@ export default function AdminDashboardPage() {
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
                 </div>
             )}
-            {error && !isDataLoading && ( 
+            {error && !isDataLoading && (
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
                 <p>{error}</p>
@@ -243,17 +292,17 @@ export default function AdminDashboardPage() {
                     {accommodations.map((acc) => {
                       const imgSrc = acc.thumbnailImage || "https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail";
                       const isFirebaseStorageUrl = imgSrc.includes('firebasestorage.googleapis.com');
-                      
+
                       return (
                         <TableRow key={acc.id}>
                           <TableCell>
                             <div className="w-16 h-12 relative rounded overflow-hidden">
                               <Image
-                                src={imgSrc} // Use the full URL including token if it's from Firebase Storage
+                                src={imgSrc}
                                 alt={acc.name}
                                 fill
-                                style={{ objectFit: "cover" }} // Using style for objectFit with fill
-                                unoptimized={isFirebaseStorageUrl} 
+                                style={{ objectFit: "cover" }}
+                                unoptimized={isFirebaseStorageUrl}
                               />
                             </div>
                           </TableCell>
@@ -262,14 +311,26 @@ export default function AdminDashboardPage() {
                           <TableCell>{acc.location}</TableCell>
                           <TableCell className="text-right text-accent font-semibold">${acc.pricePerNight}</TableCell>
                           <TableCell className="text-center">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleEditAccommodation(acc.id)}
-                              aria-label={`Edit ${acc.name}`}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" aria-label={`Actions for ${acc.name}`}>
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                  <Link href={`/admin/manage-accommodation/${acc.id}`} className="flex items-center cursor-pointer">
+                                    <Edit className="mr-2 h-4 w-4" /> Manage
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => openDeleteDialog(acc)}
+                                  className="text-destructive focus:text-destructive focus:bg-destructive/10 flex items-center cursor-pointer"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" /> Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </TableCell>
                         </TableRow>
                       );
@@ -281,13 +342,19 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
       </main>
-      <AddAccommodationDialog 
-        isOpen={isAddDialogOpen} 
-        onOpenChange={setIsAddDialogOpen} 
-        onAccommodationAdded={handleAccommodationAdded} 
+      <AddAccommodationDialog
+        isOpen={isAddDialogOpen}
+        onOpenChange={setIsAddDialogOpen}
+        onAccommodationAdded={handleAccommodationAdded}
       />
+      {accommodationToDelete && (
+        <DeleteAccommodationDialog
+            isOpen={isDeleteDialogOpen}
+            onOpenChange={setIsDeleteDialogOpen}
+            accommodationName={accommodationToDelete.name}
+            onConfirmDelete={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }
-
-    
