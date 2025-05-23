@@ -37,7 +37,7 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
 
       // If role hasn't changed, no need to update claims
       if (newRole === oldRole && change.before.exists) { // Only skip if it's an update and role is same
-        console.log(\`User \${userId}: Role '\${newRole}' unchanged. No claim update needed.\`);
+        console.log(`User ${userId}: Role '${newRole}' unchanged. No claim update needed.`);
         return null;
       }
 
@@ -46,23 +46,23 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
         const currentClaims = userRecord.customClaims || {};
 
         if (currentClaims.role === newRole) {
-          console.log(\`User \${userId}: Already has claim 'role: \${newRole}'. No update needed.\`);
+          console.log(`User ${userId}: Already has claim 'role: ${newRole}'. No update needed.`);
           return null;
         }
 
-        console.log(\`User \${userId}: Setting custom claim 'role: \${newRole}'. Old role: '\${oldRole || "none"}'.\`);
+        console.log(`User ${userId}: Setting custom claim 'role: ${newRole}'. Old role: '${oldRole || "none"}'.`);
         await admin.auth().setCustomUserClaims(userId, { ...currentClaims, role: newRole });
-        console.log(\`User \${userId}: Successfully set 'role: \${newRole}' claim.\`);
+        console.log(`User ${userId}: Successfully set 'role: ${newRole}' claim.`);
         // Note: For the new claim to take effect immediately on the client,
         // the user might need to re-authenticate or their ID token refreshed.
       } catch (error) {
-        console.error(\`User \${userId}: Error setting custom claims for role '\${newRole}':\`, error);
+        console.error(`User ${userId}: Error setting custom claims for role '${newRole}':`, error);
       }
     } else if (oldProfileData) {
       // Profile was deleted. Consider if claims should be removed or handled.
       // For example, to remove all custom claims:
       // await admin.auth().setCustomUserClaims(userId, null);
-      console.log(\`User \${userId}: Profile deleted. Current claims:\`, (await admin.auth().getUser(userId)).customClaims);
+      console.log(`User ${userId}: Profile deleted. Current claims:`, (await admin.auth().getUser(userId)).customClaims);
       // If you want to remove the 'role' claim specifically upon profile deletion:
       // try {
       //   const userRecord = await admin.auth().getUser(userId);
@@ -70,10 +70,10 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
       //   if (currentClaims.role) {
       //     delete currentClaims.role;
       //     await admin.auth().setCustomUserClaims(userId, currentClaims);
-      //     console.log(\`User \${userId}: 'role' claim removed due to profile deletion.\`);
+      //     console.log(`User ${userId}: 'role' claim removed due to profile deletion.`);
       //   }
       // } catch (error) {
-      //   console.error(\`User \${userId}: Error removing 'role' claim on profile deletion:\`, error);
+      //   console.error(`User ${userId}: Error removing 'role' claim on profile deletion:`, error);
       // }
     }
     return null;
