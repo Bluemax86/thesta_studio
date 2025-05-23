@@ -3,52 +3,61 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default deny all
+    // Default deny all reads and writes
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Accommodations: Public read, admin-owner write/update/delete
+    // Allow public read for accommodations and availability
     match /accommodations/{accommodationId} {
-      allow get, list: if true; // Anyone can read/list accommodations
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                       && request.resource.data.ownerId == request.auth.uid;
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                       && resource.data.ownerId == request.auth.uid // Check existing doc owner
-                       && request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                       && resource.data.ownerId == request.auth.uid;
+      allow get, list: if true;
+      allow create: if request.auth != null && 
+                       request.auth.token.role == 'admin' &&
+                       request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null &&
+                       request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
+      allow delete: if request.auth != null &&
+                       request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid;
     }
 
-    // Availability: Public read, admin-owner write/update/delete
     match /availability/{availabilityDocId} {
-      allow get, list: if true; // Anyone can read/list availability
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                       && request.resource.data.ownerId == request.auth.uid;
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                       && resource.data.ownerId == request.auth.uid // Check existing doc owner
-                       && request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                       && resource.data.ownerId == request.auth.uid;
+      allow get, list: if true;
+      allow create: if request.auth != null &&
+                       request.auth.token.role == 'admin' &&
+                       request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null &&
+                       request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
+      allow delete: if request.auth != null &&
+                       request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid;
     }
 
-    // Profiles: Users can manage their own profile.
+    // Profiles rules
     match /profiles/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
-      allow list: if false; // Do not allow listing all profiles
+      allow list: if false; // Generally users should not list all profiles
 
-      // Allow user to create their own profile, uid must match, role can be set by client (consider securing role setting via backend)
-      allow create: if request.auth != null && request.auth.uid == userId &&
+      // Allow user to create their own profile only
+      // Ensure role is not tampered with client-side for admin role,
+      // For production, admin role should be set server-side.
+      allow create: if request.auth.uid == userId &&
                        request.resource.data.uid == request.auth.uid &&
-                       request.resource.data.createdAt == request.time;
-
-      // Allow user to update their own profile, but not their uid, role, or createdAt
-      allow update: if request.auth != null && request.auth.uid == userId &&
-                       request.resource.data.uid == resource.data.uid &&
-                       request.resource.data.role == resource.data.role &&
-                       request.resource.data.createdAt == resource.data.createdAt;
-
-      allow delete: if request.auth != null && request.auth.uid == userId;
+                       request.resource.data.createdAt == request.time; // serverTimestamp
+                       // Add: && request.resource.data.role == 'customer' (if you want to enforce default role client-side)
+                       // Or better, handle role assignment via a Cloud Function for admin promotion.
+      
+      // Allow user to update their own profile, but not their role or UID
+      allow update: if request.auth.uid == userId &&
+                       request.resource.data.uid == resource.data.uid && // UID cannot change
+                       request.resource.data.role == resource.data.role && // Role cannot be changed by user
+                       request.resource.data.createdAt == resource.data.createdAt; // createdAt cannot change
+                       
+      allow delete: if request.auth.uid == userId;
     }
   }
 }
