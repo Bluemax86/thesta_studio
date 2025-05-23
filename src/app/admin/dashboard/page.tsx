@@ -4,7 +4,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where, onSnapshot, Unsubscribe } from 'firebase/firestore'; // Added onSnapshot and Unsubscribe
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
@@ -42,55 +42,6 @@ export default function AdminDashboardPage() {
   const [accommodationToDelete, setAccommodationToDelete] = useState<Accommodation | null>(null);
 
 
-  const fetchAccommodations = useCallback(async (adminUid: string) => {
-    console.log(`[AdminDashboard] fetchAccommodations called with adminUid: ${adminUid}`);
-    if (!adminUid) {
-        setError("Admin user ID not available to fetch accommodations.");
-        setIsDataLoading(false);
-        console.warn("[AdminDashboard] fetchAccommodations: adminUid is missing.");
-        return;
-    }
-    setIsDataLoading(true);
-    setError(null);
-    try {
-      const accommodationsColRef = collection(db, 'accommodations');
-      const q = query(accommodationsColRef, where('ownerId', '==', adminUid), orderBy('name'));
-      console.log(`[AdminDashboard] Firestore query for accommodations with ownerId: ${adminUid}`);
-      const querySnapshot = await getDocs(q);
-      console.log(`[AdminDashboard] Fetched ${querySnapshot.docs.length} accommodations for adminUid: ${adminUid}`);
-
-      const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
-        const data = docSnap.data();
-        const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
-          ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
-          : [];
-        return {
-          id: docSnap.id,
-          ownerId: data.ownerId,
-          name: data.name,
-          type: data.type as AccommodationType,
-          location: data.location,
-          pricePerNight: data.pricePerNight,
-          rating: data.rating,
-          reviewsCount: data.reviewsCount,
-          maxGuests: data.maxGuests,
-          description: data.description,
-          thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
-          images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view'],
-          amenities: mapStoredAmenities(storedAmenitiesFromDb),
-        } as Accommodation;
-      });
-      setAccommodations(fetchedAccommodations);
-    } catch (err) {
-      console.error('[AdminDashboard] Error fetching accommodations:', err);
-      const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load accommodations.';
-      setError(fetchErrorMsg);
-      toast({ title: "Error Loading Listings", description: fetchErrorMsg, variant: "destructive" });
-    } finally {
-      setIsDataLoading(false);
-    }
-  }, [toast]);
-
   useEffect(() => {
     setIsLoading(true);
     console.log("[AdminDashboard] Auth effect: Subscribing to onAuthStateChanged.");
@@ -98,13 +49,12 @@ export default function AdminDashboardPage() {
       if (user) {
         console.log(`[AdminDashboard] Auth effect: User found (UID: ${user.uid}). Setting currentUser.`);
         setCurrentUser(user);
-        // isLoading remains true, profile fetch is next
       } else {
         console.log("[AdminDashboard] Auth effect: No user found. Redirecting to /.");
         setCurrentUser(null);
         setUserProfile(null);
+        setIsLoading(false); 
         router.push('/');
-        setIsLoading(false); // Auth check complete, no user, stop page loading.
       }
     });
     return () => {
@@ -115,23 +65,21 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (!currentUser) {
-      // If there's no current user and the auth effect hasn't already set isLoading to false, do it now.
       if (isLoading && !auth.currentUser) {
-          console.log("[AdminDashboard] Profile effect: No currentUser, auth.currentUser also null, isLoading was true. Setting isLoading to false.");
-          setIsLoading(false);
+        console.log("[AdminDashboard] Profile effect: No currentUser, auth.currentUser also null, isLoading was true. Setting isLoading to false.");
+        setIsLoading(false);
       }
       return;
     }
-
-    // If currentUser is set, ensure isLoading is true if it somehow got set to false prematurely.
-    // This path shouldn't normally be hit if the first effect handles isLoading correctly.
-    if (!isLoading) {
-        console.warn("[AdminDashboard] Profile effect: currentUser exists, but isLoading was false. Setting to true before fetching profile.");
+    
+    if (!isLoading && !userProfile) { // Only set isLoading to true if it's not already true AND we don't have a profile yet
         setIsLoading(true);
     }
-    console.log(`[AdminDashboard] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile and initial data.`);
+    console.log(`[AdminDashboard] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile and initial data listener setup.`);
+    
+    let unsubscribeAccommodations: Unsubscribe | undefined;
 
-    const fetchProfileAndInitialData = async () => {
+    const fetchProfileAndSetupListener = async () => {
       try {
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
         const profileDocSnap = await getDoc(profileDocRef);
@@ -143,8 +91,46 @@ export default function AdminDashboardPage() {
 
           if (profileData.role === 'admin') {
             setError(null);
-            console.log(`[AdminDashboard] Profile effect: User is admin. Calling fetchAccommodations with UID: ${currentUser.uid}`);
-            await fetchAccommodations(currentUser.uid);
+            setIsDataLoading(true); // Start loading data
+            console.log(`[AdminDashboard] Profile effect: User is admin. Setting up accommodations listener for UID: ${currentUser.uid}`);
+            
+            const accommodationsColRef = collection(db, 'accommodations');
+            const q = query(accommodationsColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
+            
+            unsubscribeAccommodations = onSnapshot(q, (querySnapshot) => {
+              console.log(`[AdminDashboard] Accommodations snapshot received: ${querySnapshot.docs.length} accommodations for adminUid: ${currentUser.uid}`);
+              const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
+                const data = docSnap.data();
+                const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
+                  ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
+                  : [];
+                return {
+                  id: docSnap.id,
+                  ownerId: data.ownerId,
+                  name: data.name,
+                  type: data.type as AccommodationType,
+                  location: data.location,
+                  pricePerNight: data.pricePerNight,
+                  rating: data.rating,
+                  reviewsCount: data.reviewsCount,
+                  maxGuests: data.maxGuests,
+                  description: data.description,
+                  thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
+                  images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view'],
+                  amenities: mapStoredAmenities(storedAmenitiesFromDb),
+                } as Accommodation;
+              });
+              setAccommodations(fetchedAccommodations);
+              setIsDataLoading(false); // Data loaded/updated
+              setError(null); // Clear previous errors on successful fetch
+            }, (err) => {
+              console.error('[AdminDashboard] Error fetching accommodations with onSnapshot:', err);
+              const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load accommodations.';
+              setError(fetchErrorMsg);
+              toast({ title: "Error Loading Listings", description: fetchErrorMsg, variant: "destructive" });
+              setIsDataLoading(false);
+            });
+
           } else {
             setError('Access Denied. You do not have admin privileges.');
             console.log(`[AdminDashboard] Profile effect: User UID ${currentUser.uid} is not admin. Role: ${profileData.role}. Redirecting.`);
@@ -161,13 +147,21 @@ export default function AdminDashboardPage() {
         setError(dashboardErrorMsg);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
       } finally {
-        console.log("[AdminDashboard] Profile effect: fetchProfileAndInitialData finished. Setting isLoading to false.");
-        setIsLoading(false); // All checks/fetches related to this effect are done.
+        // This isLoading is for the overall page. isDataLoading handles accommodations specifically.
+        console.log("[AdminDashboard] Profile effect: fetchProfileAndSetupListener finished. Setting isLoading to false.");
+        setIsLoading(false);
       }
     };
 
-    fetchProfileAndInitialData();
-  }, [currentUser, fetchAccommodations, router, toast]);
+    fetchProfileAndSetupListener();
+
+    return () => {
+      if (unsubscribeAccommodations) {
+        console.log("[AdminDashboard] Profile effect: Unsubscribing from accommodations listener.");
+        unsubscribeAccommodations();
+      }
+    };
+  }, [currentUser, router, toast]);
 
 
   const handleAddAccommodationClick = () => {
@@ -176,10 +170,8 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
-    if (currentUser?.uid) {
-      console.log("[AdminDashboard] Accommodation added. Refetching accommodations for admin: ", currentUser.uid);
-      fetchAccommodations(currentUser.uid);
-    }
+    // No need to manually re-fetch; onSnapshot will update the list.
+    toast({ title: "Accommodation Added", description: "The new listing will appear shortly." });
   };
 
   const openDeleteDialog = (accommodation: Accommodation) => {
@@ -194,9 +186,8 @@ export default function AdminDashboardPage() {
         return;
     }
 
-    setIsDataLoading(true); 
+    setIsDataLoading(true); // Show loading spinner for delete action
     try {
-      // Delete associated availability data
       const availabilityQuery = query(
         collection(db, "availability"),
         where("accommodationId", "==", accommodationToDelete.id),
@@ -210,21 +201,23 @@ export default function AdminDashboardPage() {
       await batch.commit();
       console.log(`[AdminDashboard] Deleted ${availabilitySnapshot.size} availability documents for accommodation ${accommodationToDelete.id}`);
 
-      // Delete the accommodation itself
       await deleteDoc(doc(db, 'accommodations', accommodationToDelete.id));
       
       toast({ title: "Accommodation Deleted", description: `${accommodationToDelete.name} has been successfully deleted.` });
       setAccommodationToDelete(null);
       setIsDeleteDialogOpen(false);
-      if (currentUser?.uid) { // Ensure currentUser and uid are still valid
-        await fetchAccommodations(currentUser.uid); // Re-fetch data
-      }
+      // No need to manually re-fetch; onSnapshot will update the list.
     } catch (error) {
       console.error('[AdminDashboard] Error deleting accommodation:', error);
       const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
       toast({ title: "Deletion Error", description: deleteErrorMsg, variant: "destructive" });
     } finally {
-      setIsDataLoading(false);
+      // isDataLoading will be set to false by the onSnapshot listener when the list updates
+      // or if an error occurred during the snapshot listener setup initially.
+      // For a delete action, we might want to ensure it's false if the listener isn't active.
+      // However, if the listener IS active, it should handle this.
+      // For safety, if the delete was the last action and the listener might not trigger:
+      if (!isDataLoading && accommodations.length === 0) setIsDataLoading(false);
     }
   };
 
@@ -242,8 +235,6 @@ export default function AdminDashboardPage() {
   }
 
   if (error && (!userProfile || userProfile.role !== 'admin')) {
-     // This case handles errors that occur before or during profile fetch,
-     // OR if profile is fetched but user is not admin.
      return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -265,8 +256,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // If isLoading is false, and there's no critical error blocking the page,
-  // but the user is definitely not an admin (e.g., profile fetched, role is 'customer')
   if (!userProfile || userProfile.role !== 'admin') {
     return (
          <div className="flex flex-col min-h-screen">
@@ -288,7 +277,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // If we reach here, isLoading is false, no major errors, and userProfile.role is 'admin'
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
@@ -310,7 +298,6 @@ export default function AdminDashboardPage() {
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
                 </div>
             )}
-            {/* Display specific error related to data loading if it exists and not page-level loading */}
             {error && !isDataLoading && (
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
@@ -403,5 +390,4 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
     
