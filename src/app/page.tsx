@@ -2,37 +2,69 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Accommodation, ParsedAccommodationRequest as ParsedRequest } from "@/lib/types";
-// mockAccommodations is no longer the primary source for searchResults
-// import { mockAccommodations } from "@/lib/mock-data"; 
+import { useRouter } from 'next/navigation';
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import type { Accommodation, UserProfile } from "@/lib/types";
+import { type ParseAccommodationRequestOutput as ParsedRequest } from "@/ai/flows/parse-accommodation-request"; // Ensure this type is imported
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ChatbotInterface } from "@/components/booking/ChatbotInterface";
 import { AccommodationListings } from "@/components/booking/AccommodationListings";
 import { AccommodationDetailsPanel } from "@/components/booking/AccommodationDetailsPanel";
 import { Sheet, SheetContent, SheetOverlay, SheetPortal } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
-// Import the new Genkit flow
 import { findAccommodations } from "@/ai/flows/find-accommodations-flow";
 import { useToast } from "@/hooks/use-toast";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function HomePage() {
+  const router = useRouter();
+  const [checkingAuth, setCheckingAuth] = useState(true); // For initial auth check and redirect
+
   const [selectedAccommodation, setSelectedAccommodation] = useState<Accommodation | null>(null);
-  const [searchResults, setSearchResults] = useState<Accommodation[]>([]); // Default to empty
-  const [isLoadingAiParse, setIsLoadingAiParse] = useState(false); // Renaming for clarity, this is now full search
+  const [searchResults, setSearchResults] = useState<Accommodation[]>([]);
+  const [isLoadingAiParse, setIsLoadingAiParse] = useState(false);
   const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isMobile = useIsMobile();
   const { toast } = useToast();
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        try {
+          const profileDocRef = doc(db, 'profiles', user.uid);
+          const profileDocSnap = await getDoc(profileDocRef);
+          if (profileDocSnap.exists()) {
+            const userProfile = profileDocSnap.data() as UserProfile;
+            if (userProfile.role === 'admin') {
+              router.replace('/admin/dashboard');
+              // Redirecting, no need to set checkingAuth to false here for this path
+              return; 
+            }
+          }
+        } catch (profileError) {
+          console.error("Error fetching user profile for admin redirect:", profileError);
+          // Fall through to show homepage if error fetching profile
+        }
+      }
+      // If user is not admin, or no user, or error in profile fetching for admin check
+      setCheckingAuth(false);
+    });
+
+    return () => unsubscribe();
+  }, [router]);
+
+
   const handleSearch = async (query: string) => {
     setIsLoadingAiParse(true);
     setError(null);
     setParsedRequest(null);
-    setSearchResults([]); // Clear previous results
+    setSearchResults([]);
 
     try {
       const result = await findAccommodations({ query });
@@ -61,7 +93,7 @@ export default function HomePage() {
         description: "Could not process your search query.",
         variant: "destructive",
       });
-      setSearchResults([]); // Ensure results are cleared on error
+      setSearchResults([]);
     } finally {
       setIsLoadingAiParse(false);
     }
@@ -81,6 +113,14 @@ export default function HomePage() {
     }
   }, [isMobile, selectedAccommodation]);
 
+  if (checkingAuth) {
+    return (
+      <div className="flex flex-col min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="ml-4 text-lg">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -103,7 +143,7 @@ export default function HomePage() {
                      <AlertDescription>{error}</AlertDescription>
                    </Alert>
                 )}
-                {parsedRequest && !error && Object.keys(parsedRequest).some(k => parsedRequest[k] !== undefined) && (
+                {parsedRequest && !error && Object.keys(parsedRequest).some(k => parsedRequest[k as keyof ParsedRequest] !== undefined) && (
                   <div>
                     <h3 className="font-semibold mb-2 text-lg text-primary-foreground">Interpreted Search Parameters:</h3>
                     <ul className="list-disc list-inside text-muted-foreground space-y-1 text-sm">
@@ -127,7 +167,7 @@ export default function HomePage() {
                 accommodations={searchResults}
                 onSelectAccommodation={handleSelectAccommodation}
                 selectedAccommodationId={selectedAccommodation?.id}
-                isLoading={isLoadingAiParse} //isLoadingListings removed, combined into isLoadingAiParse
+                isLoading={isLoadingAiParse}
               />
             </div>
 
