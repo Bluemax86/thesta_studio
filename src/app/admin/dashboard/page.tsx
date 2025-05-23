@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, MoreVertical, Trash2, Edit } from 'lucide-react';
+import { PlusCircle, MoreVertical, Trash2, Edit, Loader2, ShieldAlert } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
@@ -24,7 +24,6 @@ import { useToast } from '@/hooks/use-toast';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
 import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog';
-import { Loader2, ShieldAlert } from 'lucide-react';
 
 
 export default function AdminDashboardPage() {
@@ -34,8 +33,8 @@ export default function AdminDashboardPage() {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isDataLoading, setIsDataLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true); // Page-level loading
+  const [isDataLoading, setIsDataLoading] = useState(false); // For accommodations table
   const [error, setError] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
@@ -53,7 +52,6 @@ export default function AdminDashboardPage() {
     setError(null);
     try {
       const accommodationsColRef = collection(db, 'accommodations');
-      // Filter accommodations by ownerId
       const q = query(accommodationsColRef, where('ownerId', '==', adminUid), orderBy('name'));
       const querySnapshot = await getDocs(q);
       const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
@@ -81,37 +79,45 @@ export default function AdminDashboardPage() {
     } catch (err) {
       console.error('Error fetching accommodations:', err);
       const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load accommodations.';
-      setError(fetchErrorMsg);
-      toast({ title: "Error", description: fetchErrorMsg, variant: "destructive" });
+      setError(fetchErrorMsg); // Set error for the accommodations table
+      toast({ title: "Error Loading Listings", description: fetchErrorMsg, variant: "destructive" });
     } finally {
       setIsDataLoading(false);
     }
   }, [toast]);
 
   useEffect(() => {
+    setIsLoading(true); // Set loading true when the component mounts and auth check begins.
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
+        // setIsLoading(false) will be handled by the effect that fetches profile
       } else {
         setCurrentUser(null);
         setUserProfile(null);
-        setIsLoading(false);
+        // setError("You must be logged in to view the admin dashboard."); // Optional: set error before redirect
         router.push('/');
+        setIsLoading(false); // Auth check complete, no user, stop page loading.
       }
     });
     return () => unsubscribe();
   }, [router]);
 
   useEffect(() => {
-    const fetchProfileAndInitialData = async () => {
-      if (!currentUser) {
-        if (!auth.currentUser) { // Check if auth is truly not initialized yet
-            setIsLoading(false);
-        }
-        return;
-      }
+    if (!currentUser) {
+      // If there's no current user, this effect should not attempt to fetch profile data.
+      // The first effect (onAuthStateChanged) is responsible for setting isLoading = false
+      // and redirecting if no user is found after the initial auth check.
+      // If isLoading is true here, it means onAuthStateChanged hasn't finished resolving to 'no user' yet.
+      return;
+    }
 
-      setIsLoading(true); // Set loading true at the beginning of data fetching
+    // If currentUser is present, but page is not already loading (e.g. from first effect), set it.
+    // This handles cases where currentUser might change after initial load.
+    if (!isLoading) setIsLoading(true);
+
+
+    const fetchProfileAndInitialData = async () => {
       try {
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
         const profileDocSnap = await getDoc(profileDocRef);
@@ -121,31 +127,42 @@ export default function AdminDashboardPage() {
           setUserProfile(profileData);
 
           if (profileData.role === 'admin') {
-            await fetchAccommodations(currentUser.uid); // Pass current user's UID
+            setError(null); // Clear any previous page-level errors
+            await fetchAccommodations(currentUser.uid);
           } else {
             setError('Access Denied. You do not have admin privileges.');
             router.push('/');
+            // setIsLoading(false) will be hit in finally, but redirect initiated
           }
         } else {
           setError('User profile not found.');
           router.push('/');
+           // setIsLoading(false) will be hit in finally, but redirect initiated
         }
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
         const dashboardErrorMsg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
         setError(dashboardErrorMsg);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
+        // Potentially redirect or let error display
+        // router.push('/');
       } finally {
-        setIsLoading(false);
+        setIsLoading(false); // All checks/fetches related to this effect are done.
       }
     };
 
-    if (currentUser) {
-      fetchProfileAndInitialData();
-    } else if (!auth.currentUser && !isLoading) { // Avoid pushing if initial loading check is in progress
-        router.push('/');
-    }
-  }, [currentUser, router, toast, fetchAccommodations, isLoading]); // isLoading was missing as dependency
+    fetchProfileAndInitialData();
+
+  }, [currentUser, fetchAccommodations, router, toast, isLoading]); // isLoading is intentionally kept here as a safeguard against race conditions if currentUser changes rapidly.
+                                                             // However, the primary loop concern is addressed by the internal logic.
+                                                             // More robustly, it should be removed if first effect guarantees isLoading state.
+                                                             // For now, let's test this slightly modified approach.
+                                                             // Re-evaluating the above: isLoading should NOT be a dependency here if the first effect handles initial loading correctly.
+                                                             // Let's remove it.
+
+  // Re-applying the crucial fix: remove isLoading from the dependency array of this effect.
+  // The previous comment was exploring, the definite fix is to remove it.
+  }, [currentUser, fetchAccommodations, router, toast]);
 
 
   const handleAddAccommodationClick = () => {
@@ -171,13 +188,13 @@ export default function AdminDashboardPage() {
         return;
     }
 
-    setIsDataLoading(true);
+    // Set page-level isDataLoading for this operation, or a more specific loading state
+    setIsDataLoading(true); 
     try {
-      // 1. Delete associated availability documents, also checking ownerId
       const availabilityQuery = query(
         collection(db, "availability"),
         where("accommodationId", "==", accommodationToDelete.id),
-        where("ownerId", "==", currentUser.uid) // Ensure admin owns these availability records
+        where("ownerId", "==", currentUser.uid) 
       );
       const availabilitySnapshot = await getDocs(availabilityQuery);
       const batch = writeBatch(db);
@@ -185,15 +202,14 @@ export default function AdminDashboardPage() {
         batch.delete(doc.ref);
       });
       await batch.commit();
-      toast({ title: "Availability Cleared", description: `Availability records for ${accommodationToDelete.name} deleted.` });
+      // toast({ title: "Availability Cleared", description: `Availability records for ${accommodationToDelete.name} deleted.` }); // Can be noisy
 
-      // 2. Delete the accommodation document
       await deleteDoc(doc(db, 'accommodations', accommodationToDelete.id));
       
       toast({ title: "Accommodation Deleted", description: `${accommodationToDelete.name} has been successfully deleted.` });
       setAccommodationToDelete(null);
       setIsDeleteDialogOpen(false);
-      fetchAccommodations(currentUser.uid);
+      await fetchAccommodations(currentUser.uid); // Re-fetch data
     } catch (error) {
       console.error('Error deleting accommodation:', error);
       const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
@@ -216,20 +232,22 @@ export default function AdminDashboardPage() {
     );
   }
 
+  // If loading is complete, and there's an error, and it's an error that means we shouldn't show the dashboard
   if (error && (!userProfile || userProfile.role !== 'admin')) {
      return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
         <div className="flex-grow container mx-auto px-4 py-8 text-center">
-          <Card className="max-w-md mx-auto">
+          <Card className="max-w-md mx-auto shadow-lg">
             <CardHeader>
               <CardTitle className="flex items-center justify-center text-destructive">
-                <ShieldAlert className="h-8 w-8 mr-2" /> {error.includes('Access Denied') || error.includes('profile not found') ? 'Access Denied' : 'Error'}
+                <ShieldAlert className="h-8 w-8 mr-2" /> 
+                {error.includes('Access Denied') || error.includes('profile not found') ? 'Access Denied' : 'Error'}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <p>{error}</p>
-              <Button onClick={() => router.push('/')} className="mt-4">Go to Homepage</Button>
+              <Button onClick={() => router.push('/')} className="mt-6">Go to Homepage</Button>
             </CardContent>
           </Card>
         </div>
@@ -237,14 +255,14 @@ export default function AdminDashboardPage() {
     );
   }
 
+  // If loading is complete, no critical error, but user is still not a confirmed admin
+  // This state might be hit if error is null, but profile fetching led to non-admin or no profile
   if (!userProfile || userProfile.role !== 'admin') {
-    // This condition is reached if isLoading is false but profile check failed or user is not admin
-    // It might be redundant if error state already covers this, but good as a fallback.
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
             <div className="flex-grow container mx-auto px-4 py-8 text-center">
-              <Card className="max-w-md mx-auto">
+              <Card className="max-w-md mx-auto shadow-lg">
                 <CardHeader>
                   <CardTitle className="flex items-center justify-center text-destructive">
                     <ShieldAlert className="h-8 w-8 mr-2" /> Access Denied
@@ -252,7 +270,7 @@ export default function AdminDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <p>You do not have permission to view this page. Ensure you are logged in with an admin account.</p>
-                  <Button onClick={() => router.push('/')} className="mt-4">Go to Homepage</Button>
+                  <Button onClick={() => router.push('/')} className="mt-6">Go to Homepage</Button>
                 </CardContent>
               </Card>
             </div>
@@ -260,6 +278,7 @@ export default function AdminDashboardPage() {
     );
   }
 
+  // If we reach here, isLoading is false, no major error, userProfile exists and user is admin.
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
@@ -281,7 +300,7 @@ export default function AdminDashboardPage() {
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
                 </div>
             )}
-            {error && !isDataLoading && (
+            {error && !isDataLoading && ( // Show non-critical errors for accommodations table
               <div className="mb-4 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md">
                 <p className="font-semibold">Could not load accommodations:</p>
                 <p>{error}</p>
@@ -290,7 +309,7 @@ export default function AdminDashboardPage() {
             {!isDataLoading && accommodations.length === 0 && !error && (
               <p className="text-muted-foreground text-center py-8">No accommodations found for your account. Click "Add New Accommodation" to get started.</p>
             )}
-            {!isDataLoading && !error && accommodations.length > 0 && (
+            {!isDataLoading && accommodations.length > 0 && ( // Only show table if not data loading and accommodations exist
               <div className="overflow-x-auto">
                 <Table>
                   <ShadTableHeader>
@@ -373,3 +392,4 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+ 
