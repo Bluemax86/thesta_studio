@@ -7,11 +7,11 @@ import * as z from "zod";
 import { useCallback, useState } from "react";
 import { addDoc, collection } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/lib/firebase";
+import { auth, db, storage } from "@/lib/firebase"; // Added auth
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
-import { ImageUploadArea } from "./ImageUploadArea"; // Import the new component
+import { ImageUploadArea } from "./ImageUploadArea";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +52,6 @@ const formSchema = z.object({
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
-  // No direct form fields for images/thumbnail now, handled by ImageUploadArea
 });
 
 type AddAccommodationFormValues = z.infer<typeof formSchema>;
@@ -132,6 +131,11 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   };
 
   async function onSubmit(values: AddAccommodationFormValues) {
+    if (!auth.currentUser) {
+        toast({ title: "Authentication Error", description: "You must be logged in to add an accommodation.", variant: "destructive"});
+        setIsSaving(false);
+        return;
+    }
     setIsSaving(true);
     let uploadedThumbnailUrl: string | undefined = undefined;
     const uploadedImageUrls: string[] = [];
@@ -165,30 +169,24 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         finalThumbnailUrl = uploadedThumbnailUrl;
       } else if (uploadedImageUrls.length > 0) {
         finalThumbnailUrl = uploadedImageUrls[0]; 
-         // If only additional images were provided, and no specific thumbnail,
-         // the first of these additional images is also part of the 'images' array.
       } else {
-        // This case should be prevented by the check above, but as a fallback:
         finalThumbnailUrl = "https://placehold.co/300x200.png?text=No+Image&data-ai-hint=placeholder";
       }
       
-      // Construct the final images array. If a thumbnail was uploaded and it's different from additional images,
-      // it should typically be included in the 'images' array as well, often as the first one.
       let allUploadedUrls = [];
       if (uploadedThumbnailUrl) allUploadedUrls.push(uploadedThumbnailUrl);
       allUploadedUrls.push(...uploadedImageUrls);
-      // Remove duplicates if the thumbnail was also in additionalImages implicitly (e.g., first of additional set as thumb)
       const uniqueImageUrls = Array.from(new Set(allUploadedUrls));
 
       const finalImageUrls = uniqueImageUrls.length > 0 
         ? uniqueImageUrls 
         : [ "https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view" ];
 
-
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
       const accommodationType: AccommodationType = values.type;
 
       const newAccommodationData: Omit<Accommodation, 'id'> = {
+        ownerId: auth.currentUser.uid, // Set ownerId
         name: values.name,
         type: accommodationType,
         location: values.location,
@@ -198,8 +196,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         thumbnailImage: finalThumbnailUrl, 
         images: finalImageUrls, 
         amenities: amenitiesArray,
-        rating: 0,
-        reviewsCount: 0,
+        rating: 0, // Default value
+        reviewsCount: 0, // Default value
       };
 
       await addDoc(collection(db, "accommodations"), newAccommodationData);
@@ -322,7 +320,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
               </div>
 
               {/* Image Upload Area */}
-              <ImageUploadArea onFilesChange={handleImageFilesChange} maxImages={10} />
+              <ImageUploadArea onFilesChange={handleImageFilesChange} maxImages={15} />
               
               <FormField
                 control={form.control}
@@ -380,7 +378,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                 <DialogClose asChild>
                     <Button type="button" variant="outline" disabled={isSaving || isGeneratingDescription}>Cancel</Button>
                 </DialogClose>
-                <Button type="submit" disabled={isSaving || isGeneratingDescription}>
+                <Button type="submit" disabled={isSaving || isGeneratingDescription || !auth.currentUser}>
                   {isSaving && <Loader2 className="animate-spin mr-2" />}
                   {isSaving ? "Saving..." : "Save Accommodation"}
                 </Button>

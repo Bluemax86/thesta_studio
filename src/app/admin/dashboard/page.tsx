@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, MoreVertical, Trash2, Edit } from 'lucide-react'; // Added MoreVertical, Trash2
+import { PlusCircle, MoreVertical, Trash2, Edit } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
@@ -23,7 +23,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
-import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog'; // New Dialog
+import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 
@@ -43,12 +43,18 @@ export default function AdminDashboardPage() {
   const [accommodationToDelete, setAccommodationToDelete] = useState<Accommodation | null>(null);
 
 
-  const fetchAccommodations = useCallback(async () => {
+  const fetchAccommodations = useCallback(async (adminUid: string) => {
+    if (!adminUid) {
+        setError("Admin user ID not available to fetch accommodations.");
+        setIsDataLoading(false);
+        return;
+    }
     setIsDataLoading(true);
     setError(null);
     try {
       const accommodationsColRef = collection(db, 'accommodations');
-      const q = query(accommodationsColRef, orderBy('name'));
+      // Filter accommodations by ownerId
+      const q = query(accommodationsColRef, where('ownerId', '==', adminUid), orderBy('name'));
       const querySnapshot = await getDocs(q);
       const fetchedAccommodations = querySnapshot.docs.map(docSnap => {
         const data = docSnap.data();
@@ -57,6 +63,7 @@ export default function AdminDashboardPage() {
           : [];
         return {
           id: docSnap.id,
+          ownerId: data.ownerId,
           name: data.name,
           type: data.type as AccommodationType,
           location: data.location,
@@ -98,12 +105,13 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     const fetchProfileAndInitialData = async () => {
       if (!currentUser) {
-        if (!auth.currentUser) {
+        if (!auth.currentUser) { // Check if auth is truly not initialized yet
             setIsLoading(false);
         }
         return;
       }
 
+      setIsLoading(true); // Set loading true at the beginning of data fetching
       try {
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
         const profileDocSnap = await getDoc(profileDocRef);
@@ -113,7 +121,7 @@ export default function AdminDashboardPage() {
           setUserProfile(profileData);
 
           if (profileData.role === 'admin') {
-            await fetchAccommodations();
+            await fetchAccommodations(currentUser.uid); // Pass current user's UID
           } else {
             setError('Access Denied. You do not have admin privileges.');
             router.push('/');
@@ -134,10 +142,10 @@ export default function AdminDashboardPage() {
 
     if (currentUser) {
       fetchProfileAndInitialData();
-    } else if (!auth.currentUser && !isLoading) {
+    } else if (!auth.currentUser && !isLoading) { // Avoid pushing if initial loading check is in progress
         router.push('/');
     }
-  }, [currentUser, router, toast, fetchAccommodations, isLoading]);
+  }, [currentUser, router, toast, fetchAccommodations, isLoading]); // isLoading was missing as dependency
 
 
   const handleAddAccommodationClick = () => {
@@ -146,7 +154,9 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
-    fetchAccommodations();
+    if (currentUser?.uid) {
+      fetchAccommodations(currentUser.uid);
+    }
   };
 
   const openDeleteDialog = (accommodation: Accommodation) => {
@@ -155,12 +165,20 @@ export default function AdminDashboardPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!accommodationToDelete) return;
+    if (!accommodationToDelete || !currentUser?.uid) return;
+    if (accommodationToDelete.ownerId !== currentUser.uid) {
+        toast({ title: "Unauthorized", description: "You can only delete accommodations you own.", variant: "destructive" });
+        return;
+    }
 
-    setIsDataLoading(true); // Reuse data loading state for delete operation
+    setIsDataLoading(true);
     try {
-      // 1. Delete associated availability documents
-      const availabilityQuery = query(collection(db, "availability"), where("accommodationId", "==", accommodationToDelete.id));
+      // 1. Delete associated availability documents, also checking ownerId
+      const availabilityQuery = query(
+        collection(db, "availability"),
+        where("accommodationId", "==", accommodationToDelete.id),
+        where("ownerId", "==", currentUser.uid) // Ensure admin owns these availability records
+      );
       const availabilitySnapshot = await getDocs(availabilityQuery);
       const batch = writeBatch(db);
       availabilitySnapshot.forEach(doc => {
@@ -172,15 +190,10 @@ export default function AdminDashboardPage() {
       // 2. Delete the accommodation document
       await deleteDoc(doc(db, 'accommodations', accommodationToDelete.id));
       
-      // TODO: Implement deletion of images from Firebase Storage
-      // This is more complex as it requires listing files or storing full paths.
-      // For now, only Firestore data is deleted.
-      // Consider a Cloud Function triggered by Firestore document deletion for robust image cleanup.
-
       toast({ title: "Accommodation Deleted", description: `${accommodationToDelete.name} has been successfully deleted.` });
       setAccommodationToDelete(null);
       setIsDeleteDialogOpen(false);
-      fetchAccommodations(); // Refresh the list
+      fetchAccommodations(currentUser.uid);
     } catch (error) {
       console.error('Error deleting accommodation:', error);
       const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
@@ -225,6 +238,8 @@ export default function AdminDashboardPage() {
   }
 
   if (!userProfile || userProfile.role !== 'admin') {
+    // This condition is reached if isLoading is false but profile check failed or user is not admin
+    // It might be redundant if error state already covers this, but good as a fallback.
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
@@ -236,7 +251,7 @@ export default function AdminDashboardPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p>You do not have permission to view this page.</p>
+                  <p>You do not have permission to view this page. Ensure you are logged in with an admin account.</p>
                   <Button onClick={() => router.push('/')} className="mt-4">Go to Homepage</Button>
                 </CardContent>
               </Card>
@@ -273,7 +288,7 @@ export default function AdminDashboardPage() {
               </div>
             )}
             {!isDataLoading && accommodations.length === 0 && !error && (
-              <p className="text-muted-foreground text-center py-8">No accommodations found. Click "Add New Accommodation" to get started.</p>
+              <p className="text-muted-foreground text-center py-8">No accommodations found for your account. Click "Add New Accommodation" to get started.</p>
             )}
             {!isDataLoading && !error && accommodations.length > 0 && (
               <div className="overflow-x-auto">
