@@ -1,4 +1,3 @@
-
 /**
  * Import function triggers from their respective submodules:
  *
@@ -11,9 +10,6 @@
 // For TypeScript
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-
-// import {onRequest} from "firebase-functions/v2/https";
-// import * as logger from "firebase-functions/logger";
 
 // Initialize the Firebase Admin SDK.
 // This will automatically use the Firebase project's service account
@@ -87,17 +83,6 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
 //   functions.logger.info("Hello logs!", {structuredData: true});
 //   response.send("Hello from Firebase!");
 // });
-
-// Note: Setting custom user claims (like assigning an 'admin' role)
-// should be done within a specific function, typically triggered by an event
-// (e.g., a new user signing up and being marked as admin in Firestore)
-// or as a callable function invoked by an authorized user.
-// The line "admin.auth().setCustomUserClaims(userId, { role: 'admin' });"
-// was removed from here because 'userId' was undefined and claims should not
-// be set globally.
-//
-// If you need to set custom claims, we can create a dedicated function for it.
-// For example, a callable function or a Firestore trigger.
       
 // You would need to deploy this function using the Firebase CLI:
 // firebase deploy --only functions
