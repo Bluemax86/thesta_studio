@@ -25,7 +25,7 @@ if (admin.apps.length === 0) {
  */
 export const setUserRoleClaimOnProfileUpdate = functions.firestore
   .document("profiles/{userId}")
-  .onWrite(async (change, context) => {
+  .onWrite(async (change: functions.Change<functions.firestore.DocumentSnapshot>, context: functions.EventContext<{ userId: string }>) => {
     const userId = context.params.userId;
     const newProfileData = change.after.exists ? change.after.data() : null;
     const oldProfileData = change.before.exists ? change.before.data() : null;
@@ -60,21 +60,19 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
       }
     } else if (oldProfileData) {
       // Profile was deleted. Consider if claims should be removed or handled.
-      // For example, to remove all custom claims:
-      // await admin.auth().setCustomUserClaims(userId, null);
-      console.log(`User ${userId}: Profile deleted. Current claims:`, (await admin.auth().getUser(userId)).customClaims);
-      // If you want to remove the 'role' claim specifically upon profile deletion:
-      // try {
-      //   const userRecord = await admin.auth().getUser(userId);
-      //   const currentClaims = userRecord.customClaims || {};
-      //   if (currentClaims.role) {
-      //     delete currentClaims.role;
-      //     await admin.auth().setCustomUserClaims(userId, currentClaims);
-      //     console.log(`User ${userId}: 'role' claim removed due to profile deletion.`);
-      //   }
-      // } catch (error) {
-      //   console.error(`User ${userId}: Error removing 'role' claim on profile deletion:`, error);
-      // }
+      const userRecord = await admin.auth().getUser(userId);
+      const currentClaims = userRecord.customClaims || {};
+      console.log(`User ${userId}: Profile deleted. Current claims:`, currentClaims);
+      
+      if (currentClaims.role) {
+        delete currentClaims.role;
+        try {
+          await admin.auth().setCustomUserClaims(userId, currentClaims);
+          console.log(`User ${userId}: 'role' claim removed due to profile deletion.`);
+        } catch (error) {
+          console.error(`User ${userId}: Error removing 'role' claim on profile deletion:`, error);
+        }
+      }
     }
     return null;
   });
