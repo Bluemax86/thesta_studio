@@ -23,23 +23,13 @@ var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (
 }) : function(o, v) {
     o["default"] = v;
 });
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.setUserRoleClaimOnProfileUpdate = void 0;
 const functions = __importStar(require("firebase-functions"));
@@ -89,21 +79,19 @@ exports.setUserRoleClaimOnProfileUpdate = functions.firestore
     }
     else if (oldProfileData) {
         // Profile was deleted. Consider if claims should be removed or handled.
-        // For example, to remove all custom claims:
-        // await admin.auth().setCustomUserClaims(userId, null);
-        console.log(`User ${userId}: Profile deleted. Current claims:`, (await admin.auth().getUser(userId)).customClaims);
-        // If you want to remove the 'role' claim specifically upon profile deletion:
-        // try {
-        //   const userRecord = await admin.auth().getUser(userId);
-        //   const currentClaims = userRecord.customClaims || {};
-        //   if (currentClaims.role) {
-        //     delete currentClaims.role;
-        //     await admin.auth().setCustomUserClaims(userId, currentClaims);
-        //     console.log(`User ${userId}: 'role' claim removed due to profile deletion.`);
-        //   }
-        // } catch (error) {
-        //   console.error(`User ${userId}: Error removing 'role' claim on profile deletion:`, error);
-        // }
+        const userRecord = await admin.auth().getUser(userId);
+        const currentClaims = userRecord.customClaims || {};
+        console.log(`User ${userId}: Profile deleted. Current claims:`, currentClaims);
+        if (currentClaims.role) {
+            delete currentClaims.role;
+            try {
+                await admin.auth().setCustomUserClaims(userId, currentClaims);
+                console.log(`User ${userId}: 'role' claim removed due to profile deletion.`);
+            }
+            catch (error) {
+                console.error(`User ${userId}: Error removing 'role' claim on profile deletion:`, error);
+            }
+        }
     }
     return null;
 });
