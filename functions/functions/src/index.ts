@@ -1,3 +1,4 @@
+
 /**
  * Import function triggers from their respective submodules:
  *
@@ -7,19 +8,21 @@
  * See a full list of supported triggers at https://firebase.google.com/docs/functions
  */
 
-// For TypeScript
-import * as functions from 'firebase-functions';
-import * as admin from 'firebase-admin';
+import * as functions from "firebase-functions";
+import * as admin from "firebase-admin";
 
-import {onRequest} from "firebase-functions/v2/https";
-import * as logger from "firebase-functions/logger";
+// Initialize the Firebase Admin SDK.
+// This will automatically use the Firebase project's service account
+// when deployed to Firebase, provided the Cloud Functions service account
+// has the necessary permissions.
+if (admin.apps.length === 0) {
+  admin.initializeApp();
+}
 
-// functions/src/index.ts
-// Make sure you have firebase-admin and firebase-functions installed in your functions/package.json
-// import * as functions from "firebase-functions"; // Already in your file
-// import * as admin from "firebase-admin"; // Already in your file
-// admin.initializeApp(); // Already in your file, ensure it's called once
-
+/**
+ * Sets a custom user claim for 'role' whenever a user's profile document
+ * in Firestore is created or updated.
+ */
 export const setUserRoleClaimOnProfileUpdate = functions.firestore
   .document("profiles/{userId}")
   .onWrite(async (change, context) => {
@@ -27,39 +30,60 @@ export const setUserRoleClaimOnProfileUpdate = functions.firestore
     const newProfileData = change.after.exists ? change.after.data() : null;
     const oldProfileData = change.before.exists ? change.before.data() : null;
 
-    // If the document is created or the role has changed
-    if (!newProfileData) {
-      // Profile deleted, perhaps remove claims or handle as needed
-      console.log(`Profile for ${userId} deleted. Consider claim cleanup if necessary.`);
-      // To remove all custom claims:
-      // await admin.auth().setCustomUserClaims(userId, null);
-      return null;
-    }
+    // If the document is being created or updated
+    if (newProfileData) {
+      const newRole = newProfileData.role;
+      const oldRole = oldProfileData ? oldProfileData.role : null;
 
-    const newRole = newProfileData.role;
-    const oldRole = oldProfileData ? oldProfileData.role : null;
-
-    if (newRole === oldRole) {
-      console.log(`Role for ${userId} has not changed. No action needed.`);
-      return null;
-    }
-
-    try {
-      const currentClaims = (await admin.auth().getUser(userId)).customClaims;
-      if (currentClaims && currentClaims.role === newRole) {
-        console.log(`User ${userId} already has claim 'role: ${newRole}'. No update needed.`);
+      // If role hasn't changed, no need to update claims
+      if (newRole === oldRole && change.before.exists) { // Only skip if it's an update and role is same
+        console.log(\`User \${userId}: Role '\${newRole}' unchanged. No claim update needed.\`);
         return null;
       }
 
-      console.log(`Setting custom claim 'role: ${newRole}' for user ${userId}`);
-      await admin.auth().setCustomUserClaims(userId, { ...currentClaims, role: newRole });
-      console.log(`Successfully set 'role: ${newRole}' claim for user ${userId}.`);
-      // Optional: You might want to trigger a client-side token refresh if the user is active.
-    } catch (error) {
-      console.error(`Error setting custom claims for user ${userId}:`, error);
+      try {
+        const userRecord = await admin.auth().getUser(userId);
+        const currentClaims = userRecord.customClaims || {};
+
+        if (currentClaims.role === newRole) {
+          console.log(\`User \${userId}: Already has claim 'role: \${newRole}'. No update needed.\`);
+          return null;
+        }
+
+        console.log(\`User \${userId}: Setting custom claim 'role: \${newRole}'. Old role: '\${oldRole || "none"}'.\`);
+        await admin.auth().setCustomUserClaims(userId, { ...currentClaims, role: newRole });
+        console.log(\`User \${userId}: Successfully set 'role: \${newRole}' claim.\`);
+        // Note: For the new claim to take effect immediately on the client,
+        // the user might need to re-authenticate or their ID token refreshed.
+      } catch (error) {
+        console.error(\`User \${userId}: Error setting custom claims for role '\${newRole}':\`, error);
+      }
+    } else if (oldProfileData) {
+      // Profile was deleted. Consider if claims should be removed or handled.
+      // For example, to remove all custom claims:
+      // await admin.auth().setCustomUserClaims(userId, null);
+      console.log(\`User \${userId}: Profile deleted. Current claims:\`, (await admin.auth().getUser(userId)).customClaims);
+      // If you want to remove the 'role' claim specifically upon profile deletion:
+      // try {
+      //   const userRecord = await admin.auth().getUser(userId);
+      //   const currentClaims = userRecord.customClaims || {};
+      //   if (currentClaims.role) {
+      //     delete currentClaims.role;
+      //     await admin.auth().setCustomUserClaims(userId, currentClaims);
+      //     console.log(\`User \${userId}: 'role' claim removed due to profile deletion.\`);
+      //   }
+      // } catch (error) {
+      //   console.error(\`User \${userId}: Error removing 'role' claim on profile deletion:\`, error);
+      // }
     }
     return null;
   });
-//
+
+// Example of another function (not used by current app logic but for illustration):
+// export const helloWorld = functions.https.onRequest((request, response) => {
+//   functions.logger.info("Hello logs!", {structuredData: true});
+//   response.send("Hello from Firebase!");
+// });
+
 // You would need to deploy this function using the Firebase CLI:
 // firebase deploy --only functions
