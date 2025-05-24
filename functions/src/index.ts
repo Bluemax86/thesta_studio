@@ -10,8 +10,6 @@
 
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
-import type { Change } from "firebase-functions"; // For v1 style 'Change' object
-import type { DocumentSnapshot } from "firebase-admin/firestore"; // For v1 style DocumentSnapshot
 
 // Initialize the Firebase Admin SDK.
 // This will automatically use the Firebase project's service account

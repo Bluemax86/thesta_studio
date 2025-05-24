@@ -23,16 +23,26 @@ var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (
 }) : function(o, v) {
     o["default"] = v;
 });
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.setUserRoleClaimOnProfileUpdate = void 0;
-const functions = __importStar(require("firebase-functions"));
+const firestore_1 = require("firebase-functions/v2/firestore");
 const admin = __importStar(require("firebase-admin"));
 // Initialize the Firebase Admin SDK.
 // This will automatically use the Firebase project's service account
@@ -43,20 +53,21 @@ if (admin.apps.length === 0) {
 }
 /**
  * Sets a custom user claim for 'role' whenever a user's profile document
- * in Firestore is created or updated.
+ * in Firestore is created or updated using v2 syntax.
  */
-exports.setUserRoleClaimOnProfileUpdate = functions.firestore
-    .document("profiles/{userId}")
-    .onWrite(async (change, context) => {
-    const userId = context.params.userId;
-    const newProfileData = change.after.exists ? change.after.data() : null;
-    const oldProfileData = change.before.exists ? change.before.data() : null;
+exports.setUserRoleClaimOnProfileUpdate = (0, firestore_1.onDocumentWritten)("profiles/{userId}", async (event) => {
+    var _a, _b;
+    const userId = event.params.userId;
+    const newProfileSnapshot = (_a = event.data) === null || _a === void 0 ? void 0 : _a.after;
+    const oldProfileSnapshot = (_b = event.data) === null || _b === void 0 ? void 0 : _b.before;
+    const newProfileData = newProfileSnapshot === null || newProfileSnapshot === void 0 ? void 0 : newProfileSnapshot.data();
+    const oldProfileData = oldProfileSnapshot === null || oldProfileSnapshot === void 0 ? void 0 : oldProfileSnapshot.data();
     // If the document is being created or updated
-    if (newProfileData) {
+    if ((newProfileSnapshot === null || newProfileSnapshot === void 0 ? void 0 : newProfileSnapshot.exists) && newProfileData) {
         const newRole = newProfileData.role;
         const oldRole = oldProfileData ? oldProfileData.role : null;
         // If role hasn't changed, no need to update claims
-        if (newRole === oldRole && change.before.exists) { // Only skip if it's an update and role is same
+        if (newRole === oldRole && (oldProfileSnapshot === null || oldProfileSnapshot === void 0 ? void 0 : oldProfileSnapshot.exists)) {
             console.log(`User ${userId}: Role '${newRole}' unchanged. No claim update needed.`);
             return null;
         }
@@ -77,11 +88,11 @@ exports.setUserRoleClaimOnProfileUpdate = functions.firestore
             console.error(`User ${userId}: Error setting custom claims for role '${newRole}':`, error);
         }
     }
-    else if (oldProfileData) {
+    else if ((oldProfileSnapshot === null || oldProfileSnapshot === void 0 ? void 0 : oldProfileSnapshot.exists) && !(newProfileSnapshot === null || newProfileSnapshot === void 0 ? void 0 : newProfileSnapshot.exists)) {
         // Profile was deleted. Consider if claims should be removed or handled.
+        console.log(`User ${userId}: Profile deleted. Current claims:`, (await admin.auth().getUser(userId)).customClaims);
         const userRecord = await admin.auth().getUser(userId);
         const currentClaims = userRecord.customClaims || {};
-        console.log(`User ${userId}: Profile deleted. Current claims:`, currentClaims);
         if (currentClaims.role) {
             delete currentClaims.role;
             try {
