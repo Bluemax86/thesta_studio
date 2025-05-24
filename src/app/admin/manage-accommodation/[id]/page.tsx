@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { doc, type DocumentData, onSnapshot, type Unsubscribe, getDoc } from 'firebase/firestore'; // Added getDoc
+import { doc, type DocumentData, onSnapshot, type Unsubscribe, getDoc } from 'firebase/firestore';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import type { Accommodation, UserProfile } from '@/lib/types';
@@ -40,14 +40,14 @@ export default function ManageAccommodationPage() {
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
-        // setIsLoading(false) will be handled by profile fetching effect
+        // isLoading remains true, profile fetching is next
       } else {
         setCurrentUser(null);
         setUserProfile(null);
         setAccommodation(null);
         toast({ title: "Authentication Required", description: "Please log in to manage accommodations.", variant: "destructive" });
         router.push('/');
-        setIsLoading(false);
+        setIsLoading(false); // Auth check complete, no user
       }
     });
     return () => unsubscribeAuth();
@@ -56,13 +56,15 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      // If auth state is still being checked, isLoading is true. If auth determined no user, isLoading would be false from previous effect.
-      if (!auth.currentUser && isLoading) setIsLoading(false);
+      // If no current user (e.g., after logout or initial load before auth state is known),
+      // and if we were previously loading, ensure isLoading is set to false.
+      // The auth effect already handles setting isLoading false if onAuthStateChanged determines no user.
+      if (isLoading && !auth.currentUser) setIsLoading(false);
       return;
     }
     
-    // Only set isLoading to true if we are actively fetching profile and don't have one.
-    if (!userProfile) setIsLoading(true); 
+    // If currentUser exists but no profile yet, ensure we are in a loading state
+    if (!userProfile && !isLoading) setIsLoading(true); 
 
     const fetchUserProfile = async () => {
       try {
@@ -75,9 +77,9 @@ export default function ManageAccommodationPage() {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
             router.push('/');
-            // setIsLoading(false); // isLoading will be handled by accommodation fetch or lack thereof
+            setIsLoading(false); // Not an admin, stop loading
           }
-          // If admin, accommodation fetching effect will proceed and handle setIsLoading(false)
+          // If admin, isLoading remains true, accommodation fetching effect will proceed
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
@@ -94,38 +96,31 @@ export default function ManageAccommodationPage() {
     };
     fetchUserProfile();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, router, toast]);
+  }, [currentUser, router, toast]); // userProfile is set by this effect, so not a dependency.
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
+    // Guard clause: ensure all necessary data is available before proceeding
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      if (userProfile && userProfile.role !== 'admin' && !isLoading) {
-        // Already handled by profile effect, ensure loading is false if error/redirect occurred
-      } else if (!currentUser && !auth.currentUser && !isLoading) {
-         setIsLoading(false);
+      // If prerequisites are not met, and we were in a loading state from previous effects,
+      // but won't proceed to fetch accommodation, set isLoading to false.
+      if (isLoading && (!id || (currentUser && !userProfile) || (userProfile && userProfile.role !== 'admin'))) {
+        setIsLoading(false);
       }
-      // If any dependency is missing, and we're not already loading from auth/profile, ensure page doesn't hang.
-      // However, if isLoading is true due to ongoing profile fetch, let that complete.
-      if (isLoading && (!id || !currentUser || (userProfile && userProfile.role !== 'admin'))) {
-        // If required conditions not met to fetch accommodation AND we are loading,
-        // this might mean we are waiting for profile or auth. If those fail, they set isLoading false.
-        // If they succeed but conditions still not met (e.g. not admin), they also handle redirect/error.
-      } else if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-        // If profile is loaded, and user is not admin, profile effect handles it.
-        // If ID or currentUser is missing, and we are NOT loading, it means auth/profile checks are done.
-        if (isLoading) setIsLoading(false); // If somehow still loading but shouldn't be.
-      }
-      
-      if(!id || !currentUser || !userProfile || userProfile.role !== 'admin') return;
+      return;
+    }
     
-    if (!isLoading) setIsLoading(true); // Set loading true if we are about to fetch accommodation
-    setError(null);
+    // At this point, user is an admin and we have an ID.
+    // Ensure isLoading is true before onSnapshot setup if it wasn't already.
+    if (!isLoading) setIsLoading(true);
+    setError(null); // Clear previous errors
 
     const accommodationDocRef = doc(db, 'accommodations', id);
     const unsubscribeAccommodation = onSnapshot(accommodationDocRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data() as DocumentData;
+        // Verify ownership
         if (data.ownerId !== currentUser.uid) {
           setError("Access Denied: You do not own this accommodation.");
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
@@ -134,6 +129,7 @@ export default function ManageAccommodationPage() {
           setIsLoading(false); 
           return;
         }
+
         const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
           ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
           : [];
@@ -160,18 +156,20 @@ export default function ManageAccommodationPage() {
         setAccommodation(null); 
         router.push('/admin/dashboard');
       }
-      setIsLoading(false); 
+      setIsLoading(false); // Data processed or error handled, stop loading
     }, (err) => {
       console.error("Error fetching accommodation with onSnapshot:", err);
       setError("Failed to load accommodation data.");
       toast({ title: "Error", description: "Failed to load accommodation data.", variant: "destructive" });
       setAccommodation(null); 
-      setIsLoading(false); 
+      setIsLoading(false); // Error occurred, stop loading
     });
 
-    return () => unsubscribeAccommodation(); 
+    return () => {
+      unsubscribeAccommodation();
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, currentUser, userProfile, router, toast]);
+  }, [id, currentUser, userProfile, router, toast]); // Dependencies that trigger re-fetch
 
 
   const handleAccommodationUpdated = () => {
@@ -212,8 +210,6 @@ export default function ManageAccommodationPage() {
   }
 
   if (!currentUser || !userProfile || userProfile.role !== 'admin' || !accommodation) {
-     // This case handles scenarios where data is still missing after loading is false,
-     // or user is not admin but somehow wasn't redirected.
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -299,3 +295,5 @@ export default function ManageAccommodationPage() {
     </div>
   );
 }
+
+    
