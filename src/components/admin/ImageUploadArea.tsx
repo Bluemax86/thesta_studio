@@ -9,61 +9,120 @@ import { Plus, X, Image as ImageIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
-interface StagedFile {
-  file: File;
+export interface StagedImageItem {
+  id: string;
   previewUrl: string;
-  id: string; // Unique ID for keying and selection
+  file?: File;
+  isNew: boolean;
+  originalUrl?: string; // URL from Firestore, if it's an existing image
 }
 
 interface ImageUploadAreaProps {
-  onFilesChange: (thumbnailFile: File | null, additionalFiles: File[]) => void;
+  onSelectionChange: (primaryId: string | null, items: StagedImageItem[]) => void;
   maxImages?: number;
   maxFileSizeMB?: number;
+  initialThumbnailUrl?: string;
+  initialImageUrls?: string[];
+  key?: string; // Allow parent to force re-render by changing key if needed
 }
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
 export function ImageUploadArea({
-  onFilesChange,
+  onSelectionChange,
   maxImages = 15,
   maxFileSizeMB = 5,
+  initialThumbnailUrl,
+  initialImageUrls,
 }: ImageUploadAreaProps) {
   const { toast } = useToast();
-  const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
+  const [stagedImageItems, setStagedImageItems] = useState<StagedImageItem[]>([]);
   const [primaryImageId, setPrimaryImageId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Ref to hold the current staged files for cleanup on unmount
-  const stagedFilesRef = useRef<StagedFile[]>(stagedFiles);
+  // Ref to hold the current staged items for cleanup on unmount
+  const stagedItemsRef = useRef<StagedImageItem[]>(stagedImageItems);
   useEffect(() => {
-    stagedFilesRef.current = stagedFiles;
-  }, [stagedFiles]);
+    stagedItemsRef.current = stagedImageItems;
+  }, [stagedImageItems]);
 
-  // Effect to inform parent about file changes
+  // Effect to initialize with existing images
   useEffect(() => {
-    const primaryFile = stagedFiles.find(sf => sf.id === primaryImageId)?.file || null;
-    const additionalFiles = stagedFiles.filter(sf => sf.id !== primaryImageId).map(sf => sf.file);
-    onFilesChange(primaryFile, additionalFiles);
-  }, [stagedFiles, primaryImageId, onFilesChange]);
+    const initialItems: StagedImageItem[] = [];
+    let newPrimaryId: string | null = null;
 
-  // Effect for cleaning up ALL preview URLs on component unmount
+    if (initialImageUrls && initialImageUrls.length > 0) {
+      initialImageUrls.forEach(url => {
+        if (url) { // Ensure URL is not null or empty
+            const id = generateId();
+            initialItems.push({
+            id,
+            previewUrl: url,
+            originalUrl: url,
+            isNew: false,
+            });
+            if (url === initialThumbnailUrl && !newPrimaryId) {
+            newPrimaryId = id;
+            }
+        }
+      });
+    } else if (initialThumbnailUrl) { // Handle case where only thumbnail exists (e.g. from older data or placeholder)
+        const id = generateId();
+        initialItems.push({
+            id,
+            previewUrl: initialThumbnailUrl,
+            originalUrl: initialThumbnailUrl,
+            isNew: false,
+        });
+        newPrimaryId = id;
+    }
+
+
+    // If no initial thumbnail was matched but there are initial images, pick the first as primary
+    if (!newPrimaryId && initialItems.length > 0) {
+      newPrimaryId = initialItems[0].id;
+    }
+    
+    setStagedImageItems(initialItems);
+    setPrimaryImageId(newPrimaryId);
+
+    // Clean up blob URLs from previous instances if component is re-keyed/re-initialized
+    return () => {
+        stagedItemsRef.current.forEach(item => {
+            if (item.isNew && item.previewUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(item.previewUrl);
+            }
+        });
+    };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialThumbnailUrl, JSON.stringify(initialImageUrls)]); // Use JSON.stringify for array dependency
+
+
+  // Effect to inform parent about selection changes
+  useEffect(() => {
+    onSelectionChange(primaryImageId, stagedImageItems);
+  }, [stagedImageItems, primaryImageId, onSelectionChange]);
+
+  // Effect for cleaning up ALL preview URLs of NEWLY ADDED files on component unmount
   useEffect(() => {
     return () => {
-      // Use the ref to get the latest stagedFiles on unmount
-      stagedFilesRef.current.forEach(sf => {
-        URL.revokeObjectURL(sf.previewUrl);
+      stagedItemsRef.current.forEach(item => {
+        if (item.isNew && item.previewUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
       });
     };
-  }, []); // Empty dependency array ensures this runs only on unmount
+  }, []);
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files) return;
 
-    const newFiles: StagedFile[] = [];
+    const newItems: StagedImageItem[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (stagedFiles.length + newFiles.length >= maxImages) {
+      if (stagedImageItems.length + newItems.length >= maxImages) {
         toast({ title: "Max Images Reached", description: `You can upload a maximum of ${maxImages} images.`, variant: "destructive" });
         break;
       }
@@ -75,43 +134,42 @@ export function ImageUploadArea({
         toast({ title: "Invalid File Type", description: `${file.name} is not a valid image type.`, variant: "destructive" });
         continue;
       }
-      newFiles.push({
-        file,
-        previewUrl: URL.createObjectURL(file),
+      newItems.push({
         id: generateId(),
+        previewUrl: URL.createObjectURL(file),
+        file,
+        isNew: true,
       });
     }
 
-    if (newFiles.length > 0) {
-      setStagedFiles(prev => {
-        const updatedFiles = [...prev, ...newFiles];
-        // If no primary image is set yet, or if the list was previously empty, set the first new one as primary.
-        if (!primaryImageId && updatedFiles.length > 0) {
-           setPrimaryImageId(updatedFiles[0].id);
-        } else if (prev.length === 0 && updatedFiles.length > 0) {
-            setPrimaryImageId(updatedFiles[0].id);
+    if (newItems.length > 0) {
+      setStagedImageItems(prev => {
+        const updatedItems = [...prev, ...newItems];
+        if (!primaryImageId && updatedItems.length > 0) {
+           setPrimaryImageId(updatedItems[0].id);
+        } else if (prev.length === 0 && updatedItems.length > 0) {
+            setPrimaryImageId(updatedItems[0].id);
         }
-        return updatedFiles;
+        return updatedItems;
       });
     }
-    // Reset file input to allow selecting the same file again
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
   const handleRemoveImage = (idToRemove: string) => {
-    const fileToRemove = stagedFiles.find(sf => sf.id === idToRemove);
-    if (fileToRemove) {
-      URL.revokeObjectURL(fileToRemove.previewUrl); // Explicitly revoke URL of the removed file
+    const itemToRemove = stagedImageItems.find(item => item.id === idToRemove);
+    if (itemToRemove && itemToRemove.isNew && itemToRemove.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(itemToRemove.previewUrl);
     }
 
-    setStagedFiles(prev => {
-      const remainingFiles = prev.filter(sf => sf.id !== idToRemove);
+    setStagedImageItems(prev => {
+      const remainingItems = prev.filter(item => item.id !== idToRemove);
       if (primaryImageId === idToRemove) {
-        setPrimaryImageId(remainingFiles.length > 0 ? remainingFiles[0].id : null);
+        setPrimaryImageId(remainingItems.length > 0 ? remainingItems[0].id : null);
       }
-      return remainingFiles;
+      return remainingItems;
     });
   };
 
@@ -119,27 +177,27 @@ export function ImageUploadArea({
     setPrimaryImageId(idToSet);
   };
 
-  const primaryStagedFile = stagedFiles.find(sf => sf.id === primaryImageId);
+  const primaryStagedItem = stagedImageItems.find(item => item.id === primaryImageId);
 
   return (
     <div className="space-y-4">
       <FormLabel>Media</FormLabel>
-      {/* Main Image Preview Area */}
       <div
         className={cn(
           "aspect-video w-full rounded-lg border-2 border-dashed border-muted-foreground/30 flex items-center justify-center bg-muted/10 relative cursor-pointer hover:border-primary transition-colors",
-          primaryStagedFile ? "p-0 border-solid border-border" : "p-6"
+          primaryStagedItem ? "p-0 border-solid border-border" : "p-6"
         )}
-        onClick={() => !primaryStagedFile && fileInputRef.current?.click()}
+        onClick={() => !primaryStagedItem && fileInputRef.current?.click()}
       >
-        {primaryStagedFile ? (
+        {primaryStagedItem ? (
           <Image
-            key={primaryStagedFile.id} // Crucial: Add key here
-            src={primaryStagedFile.previewUrl}
+            key={primaryStagedItem.id}
+            src={primaryStagedItem.previewUrl} // This will be a blob: URL for new files, or existing URL
             alt="Primary image preview"
             fill
             style={{ objectFit: 'contain' }}
             className="rounded-md"
+            unoptimized={primaryStagedItem.previewUrl.startsWith('blob:')} // Only unoptimize blob URLs
           />
         ) : (
           <div className="text-center">
@@ -154,45 +212,45 @@ export function ImageUploadArea({
         )}
       </div>
 
-      {/* Thumbnail Strip and Add Button */}
       <div className="flex items-center gap-2">
         <ScrollArea className="flex-grow whitespace-nowrap rounded-md">
           <div className="flex gap-2 pb-2">
-            {stagedFiles.map((sf) => (
+            {stagedImageItems.map((item) => (
               <div
-                key={sf.id}
+                key={item.id}
                 className={cn(
                   "relative h-24 w-24 shrink-0 cursor-pointer rounded-md border overflow-hidden group transition-all",
-                  primaryImageId === sf.id ? "ring-2 ring-primary ring-offset-2" : "hover:ring-1 hover:ring-primary/70"
+                  primaryImageId === item.id ? "ring-2 ring-primary ring-offset-2" : "hover:ring-1 hover:ring-primary/70"
                 )}
-                onClick={() => handleSetPrimary(sf.id)}
+                onClick={() => handleSetPrimary(item.id)}
               >
                 <Image
-                  src={sf.previewUrl}
-                  alt={`Preview ${sf.file.name}`}
+                  src={item.previewUrl}
+                  alt={`Preview ${item.file?.name || item.originalUrl}`}
                   fill
                   style={{ objectFit: 'cover' }}
+                  unoptimized={item.previewUrl.startsWith('blob:')}
                 />
                 <Button
                   variant="destructive"
                   size="icon"
                   className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity z-10"
                   onClick={(e) => {
-                    e.stopPropagation(); // Prevent setting as primary
-                    handleRemoveImage(sf.id);
+                    e.stopPropagation();
+                    handleRemoveImage(item.id);
                   }}
                   aria-label="Remove image"
                 >
                   <X className="h-4 w-4" />
                 </Button>
-                {primaryImageId === sf.id && (
+                {primaryImageId === item.id && (
                    <div className="absolute bottom-0 left-0 right-0 bg-primary/80 text-primary-foreground text-xs text-center py-0.5">
                      Primary
                    </div>
                 )}
               </div>
             ))}
-             {stagedFiles.length < maxImages && (
+             {stagedImageItems.length < maxImages && (
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -216,12 +274,12 @@ export function ImageUploadArea({
         className="hidden"
         aria-hidden="true"
       />
-       {stagedFiles.length > 0 && (
+       {stagedImageItems.length > 0 && (
         <p className="text-xs text-muted-foreground">
-            Click on an image below to set it as the primary thumbnail. The primary image will be used as the main display image for the listing.
+            Click on an image below to set it as the primary thumbnail. Uploading new images adds them to the list. Removing an image queues it for removal on save.
         </p>
       )}
-       {stagedFiles.length === 0 && (
+       {stagedImageItems.length === 0 && (
          <p className="text-xs text-muted-foreground text-center">
            No images selected. Click the "Add Image" button or the preview area above to upload.
          </p>
