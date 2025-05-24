@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useCallback, useState } from "react";
 import { addDoc, collection } from "firebase/firestore";
-import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
@@ -42,6 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
@@ -69,12 +70,13 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   
   const [thumbnailToUpload, setThumbnailToUpload] = useState<File | null>(null);
   const [additionalImagesToUpload, setAdditionalImagesToUpload] = useState<File[]>([]);
+  const [imageUploadAreaKey, setImageUploadAreaKey] = useState(Date.now()); // Key to reset ImageUploadArea
 
   const form = useForm<AddAccommodationFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
-      type: "Villa",
+      type: ACCOMMODATION_TYPES[0], // Default to the first type
       location: "",
       pricePerNight: 100,
       maxGuests: 2,
@@ -84,18 +86,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     },
   });
 
-  const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
-    const primaryItem = items.find(item => item.id === primaryId);
-    if (primaryItem && primaryItem.isNew && primaryItem.file) {
-      setThumbnailToUpload(primaryItem.file);
-    } else {
-      setThumbnailToUpload(null); // No new primary file or primary is existing
-    }
-
-    const newAdditionalFiles = items
-      .filter(item => item.id !== primaryId && item.isNew && item.file)
-      .map(item => item.file as File); // Ensure item.file is not undefined
-    setAdditionalImagesToUpload(newAdditionalFiles);
+  const handleImageSelectionChange = useCallback((primaryFile: File | null, additionalFiles: File[]) => {
+    setThumbnailToUpload(primaryFile);
+    setAdditionalImagesToUpload(additionalFiles);
   }, []);
 
   const uploadFile = async (file: File, path: string): Promise<string> => {
@@ -119,7 +112,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         const amenitiesArray = amenitiesString.split(',').map(a => a.trim()).filter(a => a);
         const result = await generateAccommodationDescription({
             name,
-            type,
+            type, // Type is already AccommodationType from form values
             location,
             maxGuests: Number(maxGuests),
             amenities: amenitiesArray,
@@ -160,11 +153,10 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     }
 
     try {
-      const ownerId = auth.currentUser.uid; // Get ownerId early
+      const ownerId = auth.currentUser.uid; 
 
       if (thumbnailToUpload) {
         const timestamp = Date.now();
-        // Ensure unique path per owner/accommodation if needed, or just timestamp
         const thumbnailPath = `accommodations_images/${ownerId}/${timestamp}_${thumbnailToUpload.name}`;
         uploadedThumbnailUrl = await uploadFile(thumbnailToUpload, thumbnailPath);
       }
@@ -195,12 +187,11 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         : [ "https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view" ];
 
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
-      const accommodationType: AccommodationType = values.type;
-
+      
       const newAccommodationData: Omit<Accommodation, 'id'> = {
         ownerId: ownerId, 
         name: values.name,
-        type: accommodationType,
+        type: values.type, // Directly use the validated type from form values
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
@@ -211,6 +202,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         rating: 0, 
         reviewsCount: 0, 
       };
+      
+      console.log("[AddAccommodationDialog] Submitting data to Firestore:", JSON.stringify(newAccommodationData, null, 2)); // DIAGNOSTIC LOG
 
       await addDoc(collection(db, "accommodations"), newAccommodationData);
       
@@ -218,8 +211,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       form.reset();
       setThumbnailToUpload(null);
       setAdditionalImagesToUpload([]);
-      // Resetting ImageUploadArea would ideally be done via a key change or internal reset method if available.
-      // For now, parent dialog closing and reopening will reset it.
+      setImageUploadAreaKey(Date.now()); // Change key to reset ImageUploadArea
 
       onAccommodationAdded();
     } catch (error) {
@@ -235,7 +227,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         form.reset();
         setThumbnailToUpload(null);
         setAdditionalImagesToUpload([]);
-        // Consider if ImageUploadArea needs an explicit reset prop/function
+        setImageUploadAreaKey(Date.now()); // Change key to reset ImageUploadArea
     }
     onOpenChange(open);
   }
@@ -279,9 +271,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {ACCOMMODATION_TYPES.map((type) => (
-                            <SelectItem key={type} value={type}>
-                              {type}
+                          {ACCOMMODATION_TYPES.map((typeOption) => (
+                            <SelectItem key={typeOption} value={typeOption}>
+                              {typeOption}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -333,8 +325,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                 />
               </div>
               
-              <ImageUploadArea 
-                onSelectionChange={handleImageSelectionChange} 
+              <ImageUploadArea
+                key={imageUploadAreaKey} // Add key here
+                onFilesChange={handleImageSelectionChange}
                 maxImages={15}
               />
               
@@ -406,3 +399,5 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     </Dialog>
   );
 }
+
+    
