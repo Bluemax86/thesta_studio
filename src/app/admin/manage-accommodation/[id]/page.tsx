@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { doc, getDoc, type DocumentData, onSnapshot, type Unsubscribe } from 'firebase/firestore'; // Added onSnapshot, Unsubscribe
+import { doc, getDoc, type DocumentData, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import type { Accommodation, UserProfile, AccommodationType } from '@/lib/types';
@@ -31,17 +31,18 @@ export default function ManageAccommodationPage() {
 
   // Effect for auth state
   useEffect(() => {
-    setIsLoading(true);
+    // setIsLoading(true) is default, no need to set it again here
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
+        // setIsLoading(false) will be handled by subsequent effects
       } else {
         setCurrentUser(null);
         setUserProfile(null);
         setAccommodation(null);
         toast({ title: "Authentication Required", description: "Please log in to manage accommodations.", variant: "destructive" });
         router.push('/');
-        setIsLoading(false);
+        setIsLoading(false); // Terminal state: no user
       }
     });
     return () => unsubscribeAuth();
@@ -50,10 +51,17 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      if (!auth.currentUser && isLoading) setIsLoading(false);
+      // If auth effect determined no user, isLoading is already false.
+      // If currentUser becomes null later, other effects will handle.
       return;
     }
-    if (!userProfile && !isLoading) setIsLoading(true);
+
+    // If we have a currentUser but no profile yet, ensure loading is true
+    // This handles the case where auth is resolved, but profile fetch is pending
+    if (!userProfile) {
+        setIsLoading(true); 
+    }
+
 
     const fetchUserProfile = async () => {
       try {
@@ -66,37 +74,37 @@ export default function ManageAccommodationPage() {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
             router.push('/');
-            setIsLoading(false);
+            setIsLoading(false); // Terminal state: not an admin
           }
-          // If admin, loading state will be handled by accommodation fetching effect
+          // If admin, accommodation fetching effect will handle setIsLoading(false)
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
           router.push('/');
-          setIsLoading(false);
+          setIsLoading(false); // Terminal state: profile not found
         }
       } catch (err) {
         console.error("Error fetching user profile:", err);
         setError("Failed to load user profile.");
         toast({ title: "Error", description: "Failed to load user profile.", variant: "destructive" });
         router.push('/');
-        setIsLoading(false);
+        setIsLoading(false); // Terminal state: error fetching profile
       }
     };
     fetchUserProfile();
-  }, [currentUser, router, toast, isLoading, userProfile]);
+  }, [currentUser, router, toast]); // Removed userProfile from deps, as this effect sets it.
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      if (isLoading && userProfile && userProfile.role !== 'admin') { /* Already handled by profile effect */ }
-      else if (isLoading && (!id || !currentUser || !userProfile ) && !error) { /* Still waiting or error should be set */ }
-      else if (isLoading && !error) { setIsLoading(false); } // Catch all to stop loading if no error/redirect happened
+      // If these conditions aren't met, other effects should have set isLoading to false and redirected.
+      // Or, if they are still resolving, isLoading is still true.
       return;
     }
     
-    if(!isLoading) setIsLoading(true);
+    // Ensure loading is true before starting snapshot listener setup
+    setIsLoading(true); 
     setError(null);
 
     const accommodationDocRef = doc(db, 'accommodations', id);
@@ -106,8 +114,9 @@ export default function ManageAccommodationPage() {
         if (data.ownerId !== currentUser.uid) {
           setError("Access Denied: You do not own this accommodation.");
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
+          setAccommodation(null); // Clear accommodation data
           router.push('/admin/dashboard');
-          setIsLoading(false);
+          setIsLoading(false); // Terminal state: not owner
           return;
         }
         const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
@@ -126,26 +135,28 @@ export default function ManageAccommodationPage() {
           thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
           images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
           amenities: mapStoredAmenities(amenitiesFromDb),
-          rating: data.rating,
-          reviewsCount: data.reviewsCount,
+          rating: data.rating, // Ensure these exist or provide fallbacks
+          reviewsCount: data.reviewsCount, // Ensure these exist or provide fallbacks
         });
         setError(null);
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
+        setAccommodation(null); // Clear accommodation data
         router.push('/admin/dashboard');
       }
-      setIsLoading(false);
+      setIsLoading(false); // Data loaded or error determined
     }, (err) => {
       console.error("Error fetching accommodation with onSnapshot:", err);
       setError("Failed to load accommodation data.");
       toast({ title: "Error", description: "Failed to load accommodation data.", variant: "destructive" });
-      setIsLoading(false);
+      setAccommodation(null); // Clear accommodation data
+      setIsLoading(false); // Error occurred
     });
 
     return () => unsubscribeAccommodation(); // Cleanup listener on unmount
 
-  }, [id, currentUser, userProfile, router, toast]);
+  }, [id, currentUser, userProfile, router, toast]); // userProfile is needed to ensure role check has happened.
 
 
   const handleAccommodationUpdated = () => {
@@ -187,6 +198,9 @@ export default function ManageAccommodationPage() {
   }
 
   if (!accommodation) {
+    // This state might be reached if an error occurred and set accommodation to null,
+    // or if data is still truly loading (though isLoading should cover that).
+    // It's a fallback.
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
