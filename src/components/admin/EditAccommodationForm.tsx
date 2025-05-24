@@ -62,14 +62,14 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
   const form = useForm<EditAccommodationFormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { // Initialize with defined default values
+    defaultValues: {
       name: "",
-      type: ACCOMMODATION_TYPES[0], // Default to the first type, or handle if ACCOMMODATION_TYPES could be empty
+      type: ACCOMMODATION_TYPES[0], 
       location: "",
       pricePerNight: 0,
       maxGuests: 1,
       amenities: "",
-      descriptionPrompt: "", // Initialize optional string field to empty string
+      descriptionPrompt: "", 
       description: "",
     },
   });
@@ -83,15 +83,15 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         pricePerNight: accommodation.pricePerNight || 0,
         maxGuests: accommodation.maxGuests || 1,
         amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
-        descriptionPrompt: "", // descriptionPrompt is user-entered, not from accommodation data
+        descriptionPrompt: "", 
         description: accommodation.description || "",
         });
         
-        // Initialize image selection state from accommodation
-        const initialStagedItems: StagedImageItem[] = (accommodation.images || [])
+        // Initialize image selection state from accommodation for ImageUploadArea
+        const initialStagedItemsFromAccommodation: StagedImageItem[] = (accommodation.images || [])
             .filter(url => !!url) 
             .map(url => {
-                const id = Math.random().toString(36).substr(2, 9);
+                const id = Math.random().toString(36).substr(2, 9) + Date.now(); // Ensure unique ID
                 return {
                     id,
                     previewUrl: url,
@@ -100,26 +100,25 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                 };
             });
 
-        let initialPrimaryId: string | null = null;
+        let initialPrimaryIdFromAccommodation: string | null = null;
         if (accommodation.thumbnailImage) {
-            const primary = initialStagedItems.find(item => item.originalUrl === accommodation.thumbnailImage);
+            const primary = initialStagedItemsFromAccommodation.find(item => item.originalUrl === accommodation.thumbnailImage);
             if (primary) {
-                initialPrimaryId = primary.id;
-            } else { // Thumbnail might not be in the 'images' array, or 'images' could be empty
-                const thumbId = Math.random().toString(36).substr(2,9);
-                // Add it to the start of the items list if it's not already there implicitly
-                const existingThumbItem = initialStagedItems.find(item => item.originalUrl === accommodation.thumbnailImage);
+                initialPrimaryIdFromAccommodation = primary.id;
+            } else { 
+                const thumbId = Math.random().toString(36).substr(2,9) + Date.now();
+                const existingThumbItem = initialStagedItemsFromAccommodation.find(item => item.originalUrl === accommodation.thumbnailImage);
                 if(!existingThumbItem) {
-                    initialStagedItems.unshift({ id: thumbId, previewUrl: accommodation.thumbnailImage, isNew: false, originalUrl: accommodation.thumbnailImage });
+                   initialStagedItemsFromAccommodation.unshift({ id: thumbId, previewUrl: accommodation.thumbnailImage, isNew: false, originalUrl: accommodation.thumbnailImage });
                 }
-                initialPrimaryId = thumbId;
+                initialPrimaryIdFromAccommodation = thumbId;
             }
-        } else if (initialStagedItems.length > 0) {
-            initialPrimaryId = initialStagedItems[0].id;
+        } else if (initialStagedItemsFromAccommodation.length > 0) {
+            initialPrimaryIdFromAccommodation = initialStagedItemsFromAccommodation[0].id;
         }
         
-        setCurrentStagedItems(initialStagedItems);
-        setCurrentPrimaryImageId(initialPrimaryId);
+        setCurrentStagedItems(initialStagedItemsFromAccommodation);
+        setCurrentPrimaryImageId(initialPrimaryIdFromAccommodation);
     }
   }, [accommodation, form]);
 
@@ -200,17 +199,21 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     const primaryItem = currentStagedItems.find(item => item.id === currentPrimaryImageId);
     if (primaryItem) {
-        if (primaryItem.isNew) {
+        if (primaryItem.isNew && primaryItem.file) { // Check file for new items
             finalThumbnailUrl = uploadedUrlsMap.get(primaryItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
-        } else {
-            finalThumbnailUrl = primaryItem.originalUrl || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
+        } else if (!primaryItem.isNew && primaryItem.originalUrl) {
+            finalThumbnailUrl = primaryItem.originalUrl;
+        } else { // Fallback if something is unexpected with primaryItem
+             finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
         }
     } else if (currentStagedItems.length > 0) { 
         const firstItem = currentStagedItems[0];
-        if (firstItem.isNew) {
+        if (firstItem.isNew && firstItem.file) {
             finalThumbnailUrl = uploadedUrlsMap.get(firstItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
+        } else if (!firstItem.isNew && firstItem.originalUrl) {
+            finalThumbnailUrl = firstItem.originalUrl;
         } else {
-            finalThumbnailUrl = firstItem.originalUrl || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
+            finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
         }
     } else { 
          finalThumbnailUrl = 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
@@ -218,11 +221,11 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
 
     currentStagedItems.forEach(item => {
-        if (item.isNew) {
+        if (item.isNew && item.file) {
             const uploadedUrl = uploadedUrlsMap.get(item.id);
             if (uploadedUrl) finalImageUrls.push(uploadedUrl);
-        } else {
-            if(item.originalUrl) finalImageUrls.push(item.originalUrl);
+        } else if (!item.isNew && item.originalUrl) {
+            finalImageUrls.push(item.originalUrl);
         }
     });
     
@@ -235,13 +238,11 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         finalThumbnailUrl = 'https://placehold.co/300x200.png?text=No+Thumb&data-ai-hint=placeholder';
     }
 
-    // Determine images to delete from storage
     const originalImageUrlsSet = new Set(accommodation.images || []);
     const finalImageUrlsSet = new Set(finalImageUrls);
     const imagesToDeleteFromStorage = (accommodation.images || [])
-        .filter(url => !finalImageUrlsSet.has(url) && url.startsWith('https://firebasestorage.googleapis.com'));
+        .filter(url => url && !finalImageUrlsSet.has(url) && url.startsWith('https://firebasestorage.googleapis.com'));
     
-    // Also check if the original thumbnail needs deletion if it's not in the final list and not the new final thumbnail
     if (accommodation.thumbnailImage && 
         accommodation.thumbnailImage.startsWith('https://firebasestorage.googleapis.com') &&
         accommodation.thumbnailImage !== finalThumbnailUrl &&
@@ -249,7 +250,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             imagesToDeleteFromStorage.push(accommodation.thumbnailImage);
     }
     
-    // Deduplicate imagesToDeleteFromStorage
     const uniqueImagesToDelete = Array.from(new Set(imagesToDeleteFromStorage));
 
     for (const urlToDelete of uniqueImagesToDelete) {
@@ -319,7 +319,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Type</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value} disabled={isSaving || isGeneratingDescription}>
+                <Select onValueChange={field.onChange} value={field.value || ACCOMMODATION_TYPES[0]} disabled={isSaving || isGeneratingDescription}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Select an accommodation type" />
@@ -408,7 +408,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             <FormItem>
               <FormLabel>Description Prompt/Keywords (Optional)</FormLabel>
               <FormControl>
-                <Input {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
+                <Input placeholder="e.g., romantic getaway, family-friendly" {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -441,8 +441,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         
         <div className="flex justify-end gap-2 pt-4">
           <Button type="button" variant="outline" onClick={() => {
-            if (accommodation) {
-                 form.reset({
+            if (accommodation) { // Ensure accommodation data is available
+                 form.reset({ // Reset react-hook-form state
                     name: accommodation.name || "",
                     type: accommodation.type || ACCOMMODATION_TYPES[0],
                     location: accommodation.location || "",
@@ -453,10 +453,11 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                     description: accommodation.description || "",
                 });
                 
+                // Re-initialize local image state for ImageUploadArea based on the original accommodation prop
                 const initialStagedItemsFromAccommodation: StagedImageItem[] = (accommodation.images || [])
                     .filter(url => !!url) 
                     .map(url => {
-                        const id = Math.random().toString(36).substr(2, 9);
+                        const id = Math.random().toString(36).substr(2, 9) + Date.now();
                         return {
                             id,
                             previewUrl: url,
@@ -471,9 +472,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                     if (primary) {
                         initialPrimaryIdFromAccommodation = primary.id;
                     } else { 
-                        const thumbId = Math.random().toString(36).substr(2,9);
+                        const thumbId = Math.random().toString(36).substr(2,9) + Date.now();
                         const existingThumbItem = initialStagedItemsFromAccommodation.find(item => item.originalUrl === accommodation.thumbnailImage);
-                        if(!existingThumbItem) {
+                        if(!existingThumbItem && accommodation.thumbnailImage) { // Ensure thumbnailImage exists
                            initialStagedItemsFromAccommodation.unshift({ id: thumbId, previewUrl: accommodation.thumbnailImage, isNew: false, originalUrl: accommodation.thumbnailImage });
                         }
                         initialPrimaryIdFromAccommodation = thumbId;
@@ -497,5 +498,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
+    
 
     
