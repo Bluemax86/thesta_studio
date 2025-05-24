@@ -6,12 +6,12 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useCallback, useState, useEffect } from "react";
 import { doc, updateDoc } from "firebase/firestore";
-import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
-import { ImageUploadArea } from "./ImageUploadArea"; // Assuming ImageUploadArea can be adapted or used
+import { ImageUploadArea } from "./ImageUploadArea";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -34,16 +34,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-// Schema is similar to AddAccommodation, but fields are not always required if not being changed.
-// However, for simplicity and ensuring data integrity, we'll keep most validations.
-// Optional fields can be handled by `defaultValues` and how updates are merged.
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
   location: z.string().min(3, { message: "Location must be at least 3 characters." }),
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
-  amenities: z.string().min(1, {message: "Please list at least one amenity."}), // Stored as comma-separated string for form
+  amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
 });
@@ -55,16 +52,31 @@ interface EditAccommodationFormProps {
   onAccommodationUpdated: () => void;
 }
 
+const parseImageParts = (urlWithHint: string = '') => {
+  if (!urlWithHint || typeof urlWithHint !== 'string') return { src: 'https://placehold.co/300x200.png', hint: 'placeholder image' };
+  const src = urlWithHint.split('?')[0];
+  let hint = 'accommodation image'; // Default hint
+  try {
+    const urlObj = new URL(urlWithHint);
+    const hintParam = urlObj.searchParams.get('data-ai-hint');
+    if (hintParam) {
+        hint = hintParam.split(' ').slice(0, 2).join(' ');
+    }
+  } catch (e) {
+    // If it's not a valid URL (e.g., a Firebase Storage URL), this will fail, which is fine.
+  }
+  return { src, hint };
+};
+
+
 export function EditAccommodationForm({ accommodation, onAccommodationUpdated }: EditAccommodationFormProps) {
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
   
-  // Manage files for upload
   const [thumbnailToUpload, setThumbnailToUpload] = useState<File | null>(null);
   const [additionalImagesToUpload, setAdditionalImagesToUpload] = useState<File[]>([]);
 
-  // Manage existing image URLs (for display and potential removal if we add that feature)
   const [currentThumbnailUrl, setCurrentThumbnailUrl] = useState(accommodation.thumbnailImage);
   const [currentImageUrls, setCurrentImageUrls] = useState<string[]>(accommodation.images);
 
@@ -77,13 +89,12 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       location: accommodation.location,
       pricePerNight: accommodation.pricePerNight,
       maxGuests: accommodation.maxGuests,
-      amenities: accommodation.amenities.map(a => a.name).join(', '), // Convert Amenity[] to comma-separated string
+      amenities: accommodation.amenities.map(a => a.name).join(', '),
       descriptionPrompt: "",
       description: accommodation.description,
     },
   });
   
-  // Reset form if accommodation prop changes
   useEffect(() => {
     form.reset({
       name: accommodation.name,
@@ -95,8 +106,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       descriptionPrompt: "",
       description: accommodation.description,
     });
-    setCurrentThumbnailUrl(accommodation.thumbnailImage);
-    setCurrentImageUrls(accommodation.images);
+    setCurrentThumbnailUrl(accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder');
+    setCurrentImageUrls(accommodation.images && accommodation.images.length > 0 ? accommodation.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view']);
   }, [accommodation, form]);
 
 
@@ -132,8 +143,12 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             amenities: amenitiesArray,
             userPrompt: descriptionPrompt || undefined,
         });
-        form.setValue('description', result.description, { shouldValidate: true });
-        toast({ title: "Description Generated!" });
+        if (result.description) {
+          form.setValue('description', result.description, { shouldValidate: true });
+          toast({ title: "Description Generated!" });
+        } else {
+          toast({ title: "AI Description Error", description: "The AI did not return a description.", variant: "destructive" });
+        }
     } catch (error) {
         console.error("Error generating AI description:", error);
         toast({ title: "AI Description Error", description: String(error), variant: "destructive" });
@@ -150,76 +165,91 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     setIsSaving(true);
 
     let finalThumbnailUrl = currentThumbnailUrl;
-    let finalImageUrls = [...currentImageUrls]; // Start with existing images
+    let finalImageUrls = [...currentImageUrls]; 
 
-    // If new files are uploaded, they replace the old ones.
-    // More sophisticated merging (add to existing, remove specific old ones) is an advanced feature.
     const newImagesWereUploaded = thumbnailToUpload || additionalImagesToUpload.length > 0;
 
     if (newImagesWereUploaded) {
-        // Note: Deleting old images from Firebase Storage is complex client-side and
-        // often best handled by a Cloud Function. For now, we just replace the URLs.
-        // Consider logging old URLs if you want to manually clean up Storage later.
-        console.log("Replacing images. Old thumbnail:", currentThumbnailUrl, "Old images:", currentImageUrls);
-
-        finalImageUrls = []; // Reset if new images are coming
+        console.log("New images are being uploaded. Replacing existing images. Old thumbnail:", currentThumbnailUrl, "Old images:", currentImageUrls);
+        
+        finalImageUrls = []; // Reset to an empty array for new images
 
         if (thumbnailToUpload) {
             const timestamp = Date.now();
             const thumbnailPath = `accommodations_images/${auth.currentUser.uid}/${accommodation.id}/thumb_${timestamp}_${thumbnailToUpload.name}`;
             finalThumbnailUrl = await uploadFile(thumbnailToUpload, thumbnailPath);
         } else if (additionalImagesToUpload.length > 0) {
-            // If no specific thumbnail uploaded, but additional images are, use the first as thumbnail
             const firstAdditionalFile = additionalImagesToUpload[0];
             const timestamp = Date.now();
             const thumbnailPath = `accommodations_images/${auth.currentUser.uid}/${accommodation.id}/thumb_${timestamp}_${firstAdditionalFile.name}`;
             finalThumbnailUrl = await uploadFile(firstAdditionalFile, thumbnailPath);
         }
-        // If only thumbnailToUpload was provided, finalThumbnailUrl is set, finalImageUrls is empty.
-        // If additionalImagesToUpload were provided, the first might become thumbnail if no specific thumb.
-        
+        // If only thumbnailToUpload was set, finalThumbnailUrl is now the new URL.
+        // If only additionalImagesToUpload, first one is thumbnail.
+        // If neither, finalThumbnailUrl remains currentThumbnailUrl (or its initial placeholder)
+
         const uploadedAdditionalUrls: string[] = [];
         for (const file of additionalImagesToUpload) {
             const timestamp = Date.now();
-            // Avoid re-uploading if it was already used as thumbnail
-            if (thumbnailToUpload === file && finalThumbnailUrl) continue; 
-            if (!thumbnailToUpload && additionalImagesToUpload[0] === file && finalThumbnailUrl) continue;
+            let isFileUsedAsThumbnail = false;
+            if (thumbnailToUpload === file && finalThumbnailUrl.includes(file.name)) {
+                isFileUsedAsThumbnail = true;
+            } else if (!thumbnailToUpload && additionalImagesToUpload[0] === file && finalThumbnailUrl.includes(file.name)) {
+                isFileUsedAsThumbnail = true;
+            }
 
+            if (isFileUsedAsThumbnail) continue; // Skip if already uploaded as thumbnail
 
             const imagePath = `accommodations_images/${auth.currentUser.uid}/${accommodation.id}/img_${timestamp}_${file.name}`;
             const downloadURL = await uploadFile(file, imagePath);
             uploadedAdditionalUrls.push(downloadURL);
         }
-        finalImageUrls.push(...uploadedAdditionalUrls);
+        finalImageUrls.push(...uploadedAdditionalUrls); // Add all *newly* uploaded additional images.
 
-        // Ensure thumbnail is in the images array if it was derived from additional images
-        // or if it's a new upload and there were no other "additional" images.
-        if (finalThumbnailUrl && !finalImageUrls.includes(finalThumbnailUrl)) {
-           if (finalImageUrls.length === 0 && thumbnailToUpload) { // Only thumbnail uploaded
-             finalImageUrls.push(finalThumbnailUrl);
-           } else if (thumbnailToUpload && additionalImagesToUpload.length === 0) { // only thumbnail uploaded
-             finalImageUrls = [finalThumbnailUrl];
-           } else if (finalThumbnailUrl && !finalImageUrls.find(url => url === finalThumbnailUrl) && (thumbnailToUpload || (additionalImagesToUpload.length > 0 && finalThumbnailUrl.includes(additionalImagesToUpload[0].name)) ) ) {
-            // If thumbnail is distinct or derived from first additional, add it if not already present
-             finalImageUrls.unshift(finalThumbnailUrl); // Add to beginning
-           }
+        // Ensure thumbnail is in the images array if it was a new upload
+        if (finalThumbnailUrl && finalThumbnailUrl !== currentThumbnailUrl && !finalImageUrls.includes(finalThumbnailUrl)) {
+           finalImageUrls.unshift(finalThumbnailUrl);
         }
-         finalImageUrls = Array.from(new Set(finalImageUrls)); // Deduplicate
+        
+        finalImageUrls = Array.from(new Set(finalImageUrls)); // Deduplicate
 
-         if (finalImageUrls.length === 0 && finalThumbnailUrl.startsWith('https://placehold.co')) {
-            // If still using placeholder, make sure images array isn't empty
-            finalImageUrls.push('https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder+view');
-         } else if (finalImageUrls.length === 0 && finalThumbnailUrl) {
-            finalImageUrls.push(finalThumbnailUrl); // Ensure images array has at least the thumbnail
-         }
+        // Fallback if all images were somehow cleared and nothing new uploaded
+        if (finalImageUrls.length === 0) {
+            if (finalThumbnailUrl && !finalThumbnailUrl.includes('placehold.co')) {
+                 finalImageUrls.push(finalThumbnailUrl);
+            } else {
+                finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder+view');
+                if (finalThumbnailUrl.includes('placehold.co')) {
+                    // keep placeholder thumbnail if no real images uploaded
+                } else if (!finalThumbnailUrl) { // This case should not happen if logic above is correct
+                     finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+                }
+            }
+        }
+        // Ensure thumbnail is a placeholder if no real images are present after upload logic
+        if (finalImageUrls.every(url => url.includes('placehold.co')) && finalThumbnailUrl && !finalThumbnailUrl.includes('placehold.co')) {
+           // This means only placeholder images are left in finalImageUrls, but thumbnail was real (it might have been the only real one and got "replaced" by being re-uploaded)
+           // Keep the real finalThumbnailUrl if it was set from an upload. If not, it will be placeholder from initial state.
+        } else if (finalImageUrls.every(url => url.includes('placehold.co')) && (!finalThumbnailUrl || finalThumbnailUrl.includes('placehold.co'))) {
+             finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+        }
 
+
+    } else { // No new images uploaded
+        // Ensure finalThumbnailUrl and finalImageUrls are at least placeholders if current ones are empty/invalid
+        if (!finalThumbnailUrl) {
+            finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+        }
+        if (!finalImageUrls || finalImageUrls.length === 0) {
+            finalImageUrls = ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'];
+        }
     }
 
 
     const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
     const accommodationType: AccommodationType = values.type;
 
-    const updatedAccommodationData = {
+    const updatedAccommodationData: Partial<Accommodation> = {
         name: values.name,
         type: accommodationType,
         location: values.location,
@@ -229,7 +259,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
         images: finalImageUrls,
-        // ownerId, rating, reviewsCount are not changed here by the admin form directly
     };
 
     try {
@@ -237,12 +266,13 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
-      // Reset file upload states
       setThumbnailToUpload(null);
       setAdditionalImagesToUpload([]);
-      // Update local state for current images to reflect changes
+      
+      // Update local state to reflect saved changes
       setCurrentThumbnailUrl(finalThumbnailUrl);
       setCurrentImageUrls(finalImageUrls);
+      
       onAccommodationUpdated();
 
     } catch (error) {
@@ -338,29 +368,35 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
           />
         </div>
 
-        {/* Display current images - simple display for now */}
         <div className="space-y-2">
             <FormLabel>Current Images</FormLabel>
-            <p className="text-xs text-muted-foreground">To replace images, use the upload area below. Uploading new images will replace the entire current set.</p>
+            <p className="text-xs text-muted-foreground">To replace images, use the upload area below. Uploading new images will replace the entire current set with the newly uploaded ones.</p>
             {currentThumbnailUrl && (
                 <div className="mb-2">
                     <p className="text-sm font-medium">Current Thumbnail:</p>
-                    <img src={currentThumbnailUrl.split('?')[0]} alt="Current thumbnail" className="w-32 h-20 object-cover rounded-md border" data-ai-hint="current thumbnail" />
+                    {(() => {
+                        const { src: thumbSrc, hint: thumbHint } = parseImageParts(currentThumbnailUrl);
+                        return <img src={thumbSrc} alt="Current thumbnail" className="w-32 h-20 object-cover rounded-md border" data-ai-hint={thumbHint} />;
+                    })()}
                 </div>
             )}
             {currentImageUrls && currentImageUrls.length > 0 && (
                 <div>
                     <p className="text-sm font-medium">Current Additional Images:</p>
                     <div className="flex flex-wrap gap-2">
-                    {currentImageUrls.map((url, index) => (
-                        <img key={index} src={url.split('?')[0]} alt={`Current image ${index + 1}`} className="w-24 h-16 object-cover rounded-md border" data-ai-hint="current image" />
-                    ))}
+                    {currentImageUrls.map((url, index) => {
+                       if (!url) return null;
+                       const { src: imgSRC, hint: imgHint } = parseImageParts(url);
+                       return <img key={index} src={imgSRC} alt={`Current image ${index + 1}`} className="w-24 h-16 object-cover rounded-md border" data-ai-hint={imgHint} />;
+                    })}
                     </div>
                 </div>
             )}
+             {(!currentThumbnailUrl || currentThumbnailUrl.includes("placehold.co")) && (!currentImageUrls || currentImageUrls.length === 0 || currentImageUrls.every(url => url.includes("placehold.co"))) && (
+                <p className="text-sm text-muted-foreground">No custom images have been uploaded yet. Placeholders are shown.</p>
+            )}
         </div>
 
-        {/* Image Upload Area for NEW images (replaces old set if used) */}
         <ImageUploadArea onFilesChange={handleImageFilesChange} maxImages={15} />
         
         <FormField
@@ -416,7 +452,23 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         />
         
         <div className="flex justify-end gap-2 pt-4">
-          <Button type="button" variant="outline" onClick={() => form.reset()} disabled={isSaving || isGeneratingDescription}>
+          <Button type="button" variant="outline" onClick={() => {
+            form.reset({
+                name: accommodation.name,
+                type: accommodation.type,
+                location: accommodation.location,
+                pricePerNight: accommodation.pricePerNight,
+                maxGuests: accommodation.maxGuests,
+                amenities: accommodation.amenities.map(a => a.name).join(', '),
+                descriptionPrompt: "",
+                description: accommodation.description,
+            });
+            setCurrentThumbnailUrl(accommodation.thumbnailImage);
+            setCurrentImageUrls(accommodation.images);
+            setThumbnailToUpload(null);
+            setAdditionalImagesToUpload([]);
+            // Consider adding a key to ImageUploadArea or a reset function to clear its internal state
+          }} disabled={isSaving || isGeneratingDescription}>
             Reset Changes
           </Button>
           <Button type="submit" disabled={isSaving || isGeneratingDescription || !auth.currentUser}>
@@ -428,3 +480,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
+
+
+    
