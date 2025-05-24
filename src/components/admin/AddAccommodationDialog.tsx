@@ -7,11 +7,11 @@ import * as z from "zod";
 import { useCallback, useState } from "react";
 import { addDoc, collection } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
-import { auth, db, storage } from "@/lib/firebase"; // Added auth
+import { auth, db, storage } from "@/lib/firebase";
 import type { Accommodation, AccommodationType } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
-import { ImageUploadArea } from "./ImageUploadArea";
+import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -84,9 +84,18 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     },
   });
 
-  const handleImageFilesChange = useCallback((thumbnailFile: File | null, additionalFiles: File[]) => {
-    setThumbnailToUpload(thumbnailFile);
-    setAdditionalImagesToUpload(additionalFiles);
+  const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
+    const primaryItem = items.find(item => item.id === primaryId);
+    if (primaryItem && primaryItem.isNew && primaryItem.file) {
+      setThumbnailToUpload(primaryItem.file);
+    } else {
+      setThumbnailToUpload(null); // No new primary file or primary is existing
+    }
+
+    const newAdditionalFiles = items
+      .filter(item => item.id !== primaryId && item.isNew && item.file)
+      .map(item => item.file as File); // Ensure item.file is not undefined
+    setAdditionalImagesToUpload(newAdditionalFiles);
   }, []);
 
   const uploadFile = async (file: File, path: string): Promise<string> => {
@@ -151,15 +160,18 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     }
 
     try {
+      const ownerId = auth.currentUser.uid; // Get ownerId early
+
       if (thumbnailToUpload) {
         const timestamp = Date.now();
-        const thumbnailPath = `accommodations_images/${timestamp}_${thumbnailToUpload.name}`;
+        // Ensure unique path per owner/accommodation if needed, or just timestamp
+        const thumbnailPath = `accommodations_images/${ownerId}/${timestamp}_${thumbnailToUpload.name}`;
         uploadedThumbnailUrl = await uploadFile(thumbnailToUpload, thumbnailPath);
       }
 
       for (const file of additionalImagesToUpload) {
         const timestamp = Date.now();
-        const imagePath = `accommodations_images/${timestamp}_${file.name}`;
+        const imagePath = `accommodations_images/${ownerId}/${timestamp}_${file.name}`;
         const downloadURL = await uploadFile(file, imagePath);
         uploadedImageUrls.push(downloadURL);
       }  
@@ -186,7 +198,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       const accommodationType: AccommodationType = values.type;
 
       const newAccommodationData: Omit<Accommodation, 'id'> = {
-        ownerId: auth.currentUser.uid, // Set ownerId
+        ownerId: ownerId, 
         name: values.name,
         type: accommodationType,
         location: values.location,
@@ -196,8 +208,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         thumbnailImage: finalThumbnailUrl, 
         images: finalImageUrls, 
         amenities: amenitiesArray,
-        rating: 0, // Default value
-        reviewsCount: 0, // Default value
+        rating: 0, 
+        reviewsCount: 0, 
       };
 
       await addDoc(collection(db, "accommodations"), newAccommodationData);
@@ -206,7 +218,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       form.reset();
       setThumbnailToUpload(null);
       setAdditionalImagesToUpload([]);
-      // Resetting ImageUploadArea would ideally be done via a key change or internal reset method if available
+      // Resetting ImageUploadArea would ideally be done via a key change or internal reset method if available.
+      // For now, parent dialog closing and reopening will reset it.
 
       onAccommodationAdded();
     } catch (error) {
@@ -222,6 +235,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         form.reset();
         setThumbnailToUpload(null);
         setAdditionalImagesToUpload([]);
+        // Consider if ImageUploadArea needs an explicit reset prop/function
     }
     onOpenChange(open);
   }
@@ -318,9 +332,11 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   )}
                 />
               </div>
-
-              {/* Image Upload Area */}
-              <ImageUploadArea onFilesChange={handleImageFilesChange} maxImages={15} />
+              
+              <ImageUploadArea 
+                onSelectionChange={handleImageSelectionChange} 
+                maxImages={15}
+              />
               
               <FormField
                 control={form.control}
@@ -343,7 +359,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   <FormItem>
                     <FormLabel>Description Prompt/Keywords (Optional)</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g., romantic getaway, family-friendly" {...field} disabled={isSaving || isGeneratingDescription} />
+                      <Input placeholder="e.g., romantic getaway, family-friendly" {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
