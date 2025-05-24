@@ -3,20 +3,20 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { doc, type DocumentData, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { doc, type DocumentData, onSnapshot, type Unsubscribe, getDoc } from 'firebase/firestore'; // Added getDoc
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
-import type { Accommodation, UserProfile } from '@/lib/types'; // Ensure AccommodationType is also available if needed indirectly
+import type { Accommodation, UserProfile } from '@/lib/types';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { EditAccommodationForm } from '@/components/admin/EditAccommodationForm';
-import { AvailabilityCalendar } from '@/components/admin/AvailabilityCalendar'; // New
-import { AccommodationAnalytics } from '@/components/admin/AccommodationAnalytics'; // New
+import { AvailabilityCalendar } from '@/components/admin/AvailabilityCalendar';
+import { AccommodationAnalytics } from '@/components/admin/AccommodationAnalytics';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // New
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 
 export default function ManageAccommodationPage() {
@@ -36,9 +36,11 @@ export default function ManageAccommodationPage() {
 
   // Effect for auth state
   useEffect(() => {
+    setIsLoading(true);
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
+        // setIsLoading(false) will be handled by profile fetching effect
       } else {
         setCurrentUser(null);
         setUserProfile(null);
@@ -54,10 +56,13 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      if (!auth.currentUser) setIsLoading(false); // Only set loading false if truly no user initially
+      // If auth state is still being checked, isLoading is true. If auth determined no user, isLoading would be false from previous effect.
+      if (!auth.currentUser && isLoading) setIsLoading(false);
       return;
     }
-    if (!userProfile) setIsLoading(true);
+    
+    // Only set isLoading to true if we are actively fetching profile and don't have one.
+    if (!userProfile) setIsLoading(true); 
 
     const fetchUserProfile = async () => {
       try {
@@ -70,25 +75,26 @@ export default function ManageAccommodationPage() {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
             router.push('/');
-            setIsLoading(false);
+            // setIsLoading(false); // isLoading will be handled by accommodation fetch or lack thereof
           }
-          // If admin, accommodation fetching effect will handle setIsLoading(false) for data loading
+          // If admin, accommodation fetching effect will proceed and handle setIsLoading(false)
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
           router.push('/');
-          setIsLoading(false);
+          setIsLoading(false); // No profile, stop loading
         }
       } catch (err) {
         console.error("Error fetching user profile:", err);
         setError("Failed to load user profile.");
         toast({ title: "Error", description: "Failed to load user profile.", variant: "destructive" });
         router.push('/');
-        setIsLoading(false);
+        setIsLoading(false); // Error, stop loading
       }
     };
     fetchUserProfile();
-  }, [currentUser, router, toast]); // Removed userProfile from deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, router, toast]);
 
 
   // Effect for fetching accommodation data with real-time updates
@@ -96,13 +102,24 @@ export default function ManageAccommodationPage() {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
       if (userProfile && userProfile.role !== 'admin' && !isLoading) {
         // Already handled by profile effect, ensure loading is false if error/redirect occurred
-      } else if (!currentUser && !isLoading && !auth.currentUser) {
+      } else if (!currentUser && !auth.currentUser && !isLoading) {
          setIsLoading(false);
       }
-      return;
-    }
+      // If any dependency is missing, and we're not already loading from auth/profile, ensure page doesn't hang.
+      // However, if isLoading is true due to ongoing profile fetch, let that complete.
+      if (isLoading && (!id || !currentUser || (userProfile && userProfile.role !== 'admin'))) {
+        // If required conditions not met to fetch accommodation AND we are loading,
+        // this might mean we are waiting for profile or auth. If those fail, they set isLoading false.
+        // If they succeed but conditions still not met (e.g. not admin), they also handle redirect/error.
+      } else if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
+        // If profile is loaded, and user is not admin, profile effect handles it.
+        // If ID or currentUser is missing, and we are NOT loading, it means auth/profile checks are done.
+        if (isLoading) setIsLoading(false); // If somehow still loading but shouldn't be.
+      }
+      
+      if(!id || !currentUser || !userProfile || userProfile.role !== 'admin') return;
     
-    setIsLoading(true); 
+    if (!isLoading) setIsLoading(true); // Set loading true if we are about to fetch accommodation
     setError(null);
 
     const accommodationDocRef = doc(db, 'accommodations', id);
@@ -125,7 +142,7 @@ export default function ManageAccommodationPage() {
           id: docSnap.id,
           ownerId: data.ownerId,
           name: data.name,
-          type: data.type, // Assuming type is already AccommodationType
+          type: data.type,
           location: data.location,
           pricePerNight: data.pricePerNight,
           maxGuests: data.maxGuests,
@@ -153,7 +170,7 @@ export default function ManageAccommodationPage() {
     });
 
     return () => unsubscribeAccommodation(); 
-
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, currentUser, userProfile, router, toast]);
 
 
@@ -194,13 +211,24 @@ export default function ManageAccommodationPage() {
     );
   }
 
-  if (!accommodation) {
+  if (!currentUser || !userProfile || userProfile.role !== 'admin' || !accommodation) {
+     // This case handles scenarios where data is still missing after loading is false,
+     // or user is not admin but somehow wasn't redirected.
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
-        <div className="flex flex-grow items-center justify-center">
-           <Loader2 className="h-12 w-12 animate-spin text-primary" />
-           <p className="ml-4 text-lg">Preparing accommodation data...</p>
+        <div className="flex-grow container mx-auto px-4 py-8 text-center">
+           <Card className="max-w-md mx-auto shadow-lg">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-center text-destructive">
+                <ShieldAlert className="h-8 w-8 mr-2" /> {accommodation ? 'Access Denied' : 'Data Error'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p>{!currentUser ? "Not authenticated." : (!userProfile ? "Profile not loaded." : (userProfile.role !== 'admin' ? "Not an admin." : "Accommodation data could not be loaded or you do not own this accommodation."))}</p>
+              <Button onClick={() => router.push('/admin/dashboard')} className="mt-6">Back to Dashboard</Button>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );
@@ -271,5 +299,3 @@ export default function ManageAccommodationPage() {
     </div>
   );
 }
-
-    
