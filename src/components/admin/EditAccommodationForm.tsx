@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,7 +7,7 @@ import { useCallback, useState, useEffect } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
-import type { Accommodation, AccommodationType } from "@/lib/types";
+import type { Accommodation, AccommodationType } from "@/lib/types"; // Ensure AccommodationType is imported
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
 import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
@@ -57,30 +56,34 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
   
-  // State for ImageUploadArea
   const [currentPrimaryImageId, setCurrentPrimaryImageId] = useState<string | null>(null);
   const [currentStagedItems, setCurrentStagedItems] = useState<StagedImageItem[]>([]);
-  const [imageUploadAreaKey, setImageUploadAreaKey] = useState(Date.now()); // Key to reset ImageUploadArea
-
-
+  
   const form = useForm<EditAccommodationFormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { // Initial defaults, will be overridden by useEffect
-      name: "",
-      type: ACCOMMODATION_TYPES[0], 
-      location: "",
-      pricePerNight: 0,
-      maxGuests: 1,
-      amenities: "",
+    defaultValues: { 
+      name: accommodation?.name || "",
+      type: (accommodation?.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType)) 
+            ? accommodation.type as AccommodationType 
+            : ACCOMMODATION_TYPES[0],
+      location: accommodation?.location || "",
+      pricePerNight: accommodation?.pricePerNight || 0,
+      maxGuests: accommodation?.maxGuests || 1,
+      amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
-      description: "",
+      description: accommodation?.description || "",
     },
   });
   
   const resetFormAndImages = useCallback((accData: Accommodation) => {
+    let effectiveType = ACCOMMODATION_TYPES[0];
+    if (accData.type && ACCOMMODATION_TYPES.includes(accData.type as AccommodationType)) {
+        effectiveType = accData.type as AccommodationType;
+    }
+
     form.reset({
       name: accData.name || "",
-      type: accData.type || ACCOMMODATION_TYPES[0],
+      type: effectiveType,
       location: accData.location || "",
       pricePerNight: accData.pricePerNight || 0,
       maxGuests: accData.maxGuests || 1,
@@ -89,10 +92,34 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       description: accData.description || "",
     });
     
-    setImageUploadAreaKey(Date.now()); // Force re-mount of ImageUploadArea to re-initialize with new props
+    // Re-initialize image area state based on accData
+    const initialItems: StagedImageItem[] = [];
+    let newPrimaryId: string | null = null;
+    const initialImageUrls = accData.images || [];
+    const initialThumbnail = accData.thumbnailImage;
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form]); // form is stable, ACCOMMODATION_TYPES is constant
+    initialImageUrls.forEach(url => {
+        if (url) {
+            const id = Math.random().toString(36).substr(2, 9); // simple unique id
+            initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false });
+            if (url === initialThumbnail && !newPrimaryId) {
+                newPrimaryId = id;
+            }
+        }
+    });
+    if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
+        // Thumbnail might not be in the images array, add it
+        const id = Math.random().toString(36).substr(2, 9);
+        initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false });
+        newPrimaryId = id;
+    }
+    if (!newPrimaryId && initialItems.length > 0) {
+        newPrimaryId = initialItems[0].id;
+    }
+    setCurrentStagedItems(initialItems);
+    setCurrentPrimaryImageId(newPrimaryId);
+
+  }, [form]);
 
 
   useEffect(() => {
@@ -127,7 +154,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         const amenitiesArray = amenitiesString.split(',').map(a => a.trim()).filter(a => a);
         const result = await generateAccommodationDescription({
             name,
-            type, // Type is already AccommodationType from form values
+            type: type as AccommodationType,
             location,
             maxGuests: Number(maxGuests),
             amenities: amenitiesArray,
@@ -163,7 +190,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     for (const item of newFilesToUpload) {
         if (item.file) {
             const timestamp = Date.now();
-            // Use accommodation.id in path to group images for this specific accommodation
             const path = `accommodations_images/${auth.currentUser.uid}/${accommodation.id}/img_${timestamp}_${item.file.name}`;
             try {
                 const downloadURL = await uploadFile(item.file, path);
@@ -218,19 +244,16 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
-    // Identify images to delete from Firebase Storage
-    const originalImageUrlsSet = new Set(accommodation.images || []);
-    const finalImageUrlsSet = new Set(finalImageUrls); // URLs that are being kept or newly added
+    const originalImageUrlsFromAccommodation = new Set(accommodation.images || []);
+    const finalImageUrlsSet = new Set(finalImageUrls); 
 
-    // Images that were in the original list but are NOT in the final list
     const imagesToDeleteFromStorage = (accommodation.images || [])
         .filter(url => url && !finalImageUrlsSet.has(url) && url.startsWith('https://firebasestorage.googleapis.com'));
     
-    // Also consider the original thumbnail if it's different from the new one and not in the final images list
     if (accommodation.thumbnailImage && 
         accommodation.thumbnailImage.startsWith('https://firebasestorage.googleapis.com') &&
-        accommodation.thumbnailImage !== finalThumbnailUrl && // It's a different thumbnail
-        !finalImageUrlsSet.has(accommodation.thumbnailImage) ) { // And it's not in the main images list
+        accommodation.thumbnailImage !== finalThumbnailUrl && 
+        !finalImageUrlsSet.has(accommodation.thumbnailImage) ) { 
             imagesToDeleteFromStorage.push(accommodation.thumbnailImage);
     }
     
@@ -238,18 +261,14 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     for (const urlToDelete of uniqueImagesToDelete) {
         try {
-            const imageRef = storageRef(storage, urlToDelete); // Create ref from full URL
+            const imageRef = storageRef(storage, urlToDelete); 
             await deleteObject(imageRef);
             console.log(`Successfully deleted ${urlToDelete} from storage.`);
         } catch (deleteError: any) {
-            // It's common for deleteObject to fail if the object doesn't exist (e.g., already deleted or placeholder URL)
-            // We only log an error if it's not an 'object-not-found' error.
             if (deleteError.code === 'storage/object-not-found') {
                 console.warn(`Image not found for deletion, possibly already deleted or URL mismatch: ${urlToDelete}`);
             } else {
                 console.error(`Failed to delete image ${urlToDelete} from storage:`, deleteError);
-                // Optionally, you could toast a warning to the user here, but often it's better to proceed silently
-                // if the main update succeeds, to avoid confusing the user with minor cleanup issues.
             }
         }
     }
@@ -258,7 +277,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     
     const updatedAccommodationData: Partial<Accommodation> = {
         name: values.name,
-        type: values.type, // Directly use validated type
+        type: values.type,
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
@@ -273,8 +292,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
-      // onAccommodationUpdated will be triggered by onSnapshot in the parent page
-      // No need to manually call resetFormAndImages here if parent uses onSnapshot
+      onAccommodationUpdated(); // Callback to parent
     } catch (error) {
       console.error("Error updating accommodation:", error);
       toast({ title: "Error Updating Accommodation", description: String(error), variant: "destructive" });
@@ -369,7 +387,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         </div>
         
         <ImageUploadArea
-            key={imageUploadAreaKey} // Key to force re-initialization
             onSelectionChange={handleImageSelectionChange}
             initialThumbnailUrl={accommodation.thumbnailImage} 
             initialImageUrls={accommodation.images}           
@@ -445,5 +462,5 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
-
     
+  
