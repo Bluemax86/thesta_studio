@@ -12,7 +12,7 @@ export type AccommodationType = typeof ACCOMMODATION_TYPES[number];
 
 export interface Accommodation {
   id: string;
-  ownerId: string; // New field for admin ownership
+  ownerId: string;
   name:string;
   type: AccommodationType;
   location: string;
@@ -20,7 +20,7 @@ export interface Accommodation {
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  description: string; // Detailed description
+  description: string;
   thumbnailImage: string;
   images: string[];
   amenities: Array<{ name: string }>;
@@ -28,11 +28,21 @@ export interface Accommodation {
 
 export interface AvailabilityData {
   accommodationId: string;
-  ownerId: string; // New field for admin ownership
+  ownerId: string;
   year: number;
   month: number; // 1-12
-  days: {
-    [day: string]: string;
+  days: { // days of the month e.g. "01", "15", "31"
+    [day: string]: string; // status e.g. "unavailable", "maintenance"
+  };
+}
+
+export interface PriceOverrideData {
+  accommodationId: string;
+  ownerId: string;
+  year: number;
+  month: number; // 1-12
+  priceAdjustments: { // days of the month e.g. "01", "15", "31"
+    [day: string]: number; // adjustment amount e.g. 20, -10
   };
 }
 
@@ -43,3 +53,4 @@ export interface UserProfile {
   role: "customer" | "admin";
   createdAt: Timestamp;
 }
+

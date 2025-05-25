@@ -10,6 +10,7 @@ import type { Accommodation, UserProfile } from '@/lib/types';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { EditAccommodationForm } from '@/components/admin/EditAccommodationForm';
 import { AvailabilityCalendar } from '@/components/admin/AvailabilityCalendar';
+import { PriceOverrideCalendar } from '@/components/admin/PriceOverrideCalendar'; // New
 import { AccommodationAnalytics } from '@/components/admin/AccommodationAnalytics';
 import { Button } from '@/components/ui/button';
 import { Loader2, ShieldAlert } from 'lucide-react';
@@ -54,11 +55,12 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      if (isLoading) setIsLoading(false); // No user, stop loading if it was still true
+      if (isLoading) setIsLoading(false); 
       return; 
     }
     
-    if (!isLoading) setIsLoading(true);
+    // Only set loading to true if it's not already and we don't have a profile yet.
+    if (!userProfile && !isLoading) setIsLoading(true);
     setError(null);
 
     const fetchUserProfile = async () => {
@@ -71,27 +73,28 @@ export default function ManageAccommodationPage() {
           if (profileData.role !== 'admin') {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
-            router.push('/');
             setIsLoading(false);
+            router.push('/');
           }
           // If admin, isLoading remains true for accommodation fetching or is set false by that effect's finally block.
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
-          router.push('/');
           setIsLoading(false);
+          router.push('/');
         }
       } catch (err) {
         const fetchError = err instanceof Error ? err.message : "Failed to load user profile.";
         setError(fetchError);
         toast({ title: "Error", description: fetchError, variant: "destructive" });
-        router.push('/');
         setIsLoading(false);
+        router.push('/');
       }
+      // Do not set isLoading(false) here if user is admin, let accommodation effect handle it
     };
 
     fetchUserProfile();
-  }, [currentUser, router, toast]); // Removed isLoading and userProfile from deps
+  }, [currentUser, router, toast]); 
 
 
   // Effect for fetching accommodation data with real-time updates
@@ -114,6 +117,7 @@ export default function ManageAccommodationPage() {
           setError("Access Denied: You do not own this accommodation.");
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
           setAccommodation(null);
+          setIsLoading(false);
           router.push('/admin/dashboard');
         } else {
             const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
@@ -121,29 +125,30 @@ export default function ManageAccommodationPage() {
             : [];
             
             setAccommodation({
-            id: docSnap.id,
-            ownerId: data.ownerId,
-            name: data.name,
-            type: data.type,
-            location: data.location,
-            pricePerNight: data.pricePerNight,
-            maxGuests: data.maxGuests,
-            description: data.description,
-            thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
-            images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
-            amenities: mapStoredAmenities(amenitiesFromDb),
-            rating: data.rating || 0,
-            reviewsCount: data.reviewsCount || 0,
+              id: docSnap.id,
+              ownerId: data.ownerId,
+              name: data.name,
+              type: data.type,
+              location: data.location,
+              pricePerNight: data.pricePerNight,
+              maxGuests: data.maxGuests,
+              description: data.description,
+              thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
+              images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
+              amenities: mapStoredAmenities(amenitiesFromDb),
+              rating: data.rating || 0,
+              reviewsCount: data.reviewsCount || 0,
             });
             setError(null);
+            setIsLoading(false); // Data loaded or updated for valid admin & owner
         }
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
         setAccommodation(null); 
+        setIsLoading(false);
         router.push('/admin/dashboard');
       }
-      setIsLoading(false); // Set loading to false after data processing or error
     }, (err) => {
       const fetchError = err instanceof Error ? err.message : "Failed to load accommodation data.";
       setError(fetchError);
@@ -153,7 +158,7 @@ export default function ManageAccommodationPage() {
     });
 
     return () => unsubscribeAccommodation();
-  }, [id, currentUser, userProfile, router, toast]); // Removed isLoading from deps
+  }, [id, currentUser, userProfile, router, toast]); 
 
 
   const handleAccommodationUpdated = () => {
@@ -194,6 +199,8 @@ export default function ManageAccommodationPage() {
   }
 
   if (!currentUser || !userProfile || userProfile.role !== 'admin' || !accommodation) {
+    // This case should ideally be caught by the isLoading or error states,
+    // but it's a fallback.
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -221,10 +228,14 @@ export default function ManageAccommodationPage() {
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
         <div className="mb-6">
+          {/* Removed the overall page title H1 from here */}
+        </div>
+        <div> {/* This div might be redundant depending on overall page structure, but used for Tabs */}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex mb-6">
+            <TabsList className="grid w-full grid-cols-4 md:w-auto md:inline-flex mb-6"> {/* Updated for 4 tabs */}
               <TabsTrigger value="details">Manage Details</TabsTrigger>
               <TabsTrigger value="availability">Availability</TabsTrigger>
+              <TabsTrigger value="pricing">Pricing Rules</TabsTrigger> {/* New Tab */}
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
             </TabsList>
             
@@ -232,6 +243,7 @@ export default function ManageAccommodationPage() {
               <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="text-xl">{pageTitle}</CardTitle>
+                  {/* Removed CardDescription from here */}
                 </CardHeader>
                 <CardContent>
                   <EditAccommodationForm 
@@ -253,6 +265,21 @@ export default function ManageAccommodationPage() {
               </Card>
             </TabsContent>
 
+            <TabsContent value="pricing" className="mt-6"> {/* New Tab Content */}
+               <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-xl">Manage Pricing Rules</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {accommodation && <PriceOverrideCalendar 
+                                      accommodationId={accommodation.id} 
+                                      ownerId={accommodation.ownerId} 
+                                      basePricePerNight={accommodation.pricePerNight} 
+                                    />}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
             <TabsContent value="analytics" className="mt-6">
               <Card className="shadow-lg">
                 <CardHeader>
@@ -269,3 +296,4 @@ export default function ManageAccommodationPage() {
     </div>
   );
 }
+
