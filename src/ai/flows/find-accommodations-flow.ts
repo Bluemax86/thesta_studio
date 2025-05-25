@@ -11,12 +11,12 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types'; // Added AccommodationType
+import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types';
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc, QueryConstraint } from 'firebase/firestore';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
-import { parseISO, format, addDays, eachDayOfInterval, isValid } from 'date-fns';
+import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns'; // Added getYear, getMonth
 
 // Define Schemas
 const FindAccommodationsInputSchema = z.object({
@@ -41,45 +41,60 @@ export async function findAccommodations(input: FindAccommodationsInput): Promis
 
 /**
  * Checks if a given date range is available for a specific accommodation.
+ * A date is considered available if it's NOT explicitly marked as unavailable in Firestore.
  * @param accommodationId The ID of the accommodation.
  * @param startDate The start date of the range.
  * @param endDate The end date of the range.
  * @returns Promise<boolean> True if all days in the range are available, false otherwise.
  */
 async function isDateRangeAvailable(accommodationId: string, startDate: Date, endDate: Date): Promise<boolean> {
-  if (!isValid(startDate) || !isValid(endDate) || isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+  if (!isValid(startDate) || !isValid(endDate) || startDate.getTime() > endDate.getTime()) {
     console.error("Invalid dates provided to isDateRangeAvailable", { startDate, endDate });
     return false;
   }
   try {
     const datesToCheck = eachDayOfInterval({ start: startDate, end: endDate });
-    if (datesToCheck.length === 0) return true; // Or false, depending on desired behavior for single-day duration
+    if (datesToCheck.length === 0) return true; 
 
-    const availabilityDocsToFetch: Record<string, { year: number; month: number }> = {};
+    // Group dates by month to minimize Firestore reads
+    const availabilityDocsToFetch: Record<string, { year: number; month: number; daysInThisMonth: Set<string> }> = {};
     for (const date of datesToCheck) {
-      const year = date.getUTCFullYear();
-      const month = date.getUTCMonth() + 1; // date-fns month is 0-indexed, Firestore month 1-indexed
-      const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
-      availabilityDocsToFetch[docId] = { year, month };
-    }
-
-    const fetchedDocs: Record<string, AvailabilityData | null> = {};
-    for (const docId in availabilityDocsToFetch) {
-      const docSnap = await getDoc(doc(db, 'availability', docId));
-      fetchedDocs[docId] = docSnap.exists() ? (docSnap.data() as AvailabilityData) : null;
-    }
-
-    for (const date of datesToCheck) {
-      const year = date.getUTCFullYear();
-      const month = date.getUTCMonth() + 1;
-      const dayOfMonth = String(date.getUTCDate()).padStart(2, '0');
+      const year = getYear(date);
+      const month = getMonth(date) + 1; // date-fns month is 0-indexed, Firestore month 1-indexed
+      const dayOfMonthStr = format(date, "dd");
       const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
       
-      const availabilityDocData = fetchedDocs[docId];
-      if (!availabilityDocData || !availabilityDocData.days || availabilityDocData.days[dayOfMonth] !== 'available') {
-        return false; // Day not found in 'days' map or not 'available'
+      if (!availabilityDocsToFetch[docId]) {
+        availabilityDocsToFetch[docId] = { year, month, daysInThisMonth: new Set() };
       }
+      availabilityDocsToFetch[docId].daysInThisMonth.add(dayOfMonthStr);
     }
+    
+    const fetchedMonthlyData: Record<string, AvailabilityData | null> = {};
+    for (const docId of Object.keys(availabilityDocsToFetch)) {
+      const docSnap = await getDoc(doc(db, 'availability', docId));
+      fetchedMonthlyData[docId] = docSnap.exists() ? (docSnap.data() as AvailabilityData) : null;
+    }
+
+    for (const docId in availabilityDocsToFetch) {
+        const { daysInThisMonth } = availabilityDocsToFetch[docId];
+        const monthData = fetchedMonthlyData[docId];
+
+        // If month document doesn't exist, all days in that month are considered available by default
+        if (!monthData) {
+            continue; // All days for this month in the range are available
+        }
+
+        // If month document exists, check specific days
+        for (const dayStr of daysInThisMonth) {
+            if (monthData.days && monthData.days[dayStr]) {
+                // If dayStr exists as a key in monthData.days, it means it's marked (e.g., "unavailable")
+                console.log(`Day ${dayStr} in ${docId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
+                return false; // Day is explicitly marked as unavailable
+            }
+        }
+    }
+    // If we looped through all months and all requested days were not found in their respective 'days' maps (or the month doc didn't exist), then all are available.
     return true;
   } catch (error) {
     console.error("Error in isDateRangeAvailable:", error);
@@ -117,21 +132,22 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       
       return {
         id: docSnapshot.id,
+        ownerId: data.ownerId,
         name: data.name,
-        type: data.type as AccommodationType, // Cast to AccommodationType
+        type: data.type as AccommodationType,
         location: data.location,
         pricePerNight: data.pricePerNight,
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        description: data.description,
+        description: data.description, // This is now the long description
         thumbnailImage: data.thumbnailImage,
         images: data.images,
         amenities: mapStoredAmenities(storedAmenitiesFromDb),
-      } as Accommodation; // Accommodation type will now enforce correct fields
+      } as Accommodation;
     });
 
-    // Date-based filtering using the new availability collection
+    // Date-based filtering using the new availability collection logic
     if (parsedOutput.startDate && parsedOutput.endDate) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
@@ -149,7 +165,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         results = availableAccommodations;
       } catch (e) {
         console.error("Error processing start/end date for availability:", e);
-        // Potentially return an error or empty results if dates are crucial
       }
     } else if (parsedOutput.startDate && parsedOutput.minDurationDays) {
       try {
@@ -164,7 +179,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         for (const acc of results) {
           let foundSlot = false;
           for (let d = minDuration; d <= maxDuration; d++) {
-            const potentialEndDate = addDays(reqStart, d - 1); // d-1 because duration includes start day
+            const potentialEndDate = addDays(reqStart, d - 1); 
             if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
               foundSlot = true;
               break;
@@ -182,3 +197,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
+
+
+    

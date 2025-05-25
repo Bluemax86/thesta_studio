@@ -1,128 +1,152 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Calendar } from '@/components/ui/calendar';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, setDoc, updateDoc, type DocumentData } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, FieldValue, deleteField } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { AvailabilityData } from '@/lib/types';
-import { format, parse, getDaysInMonth, getYear, getMonth, setDate, startOfMonth, addMonths, subMonths, isSameDay, isBefore, startOfToday, isValid } from 'date-fns';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { cn } from '@/lib/utils'; // Added missing import
+import { 
+  format, 
+  parse, 
+  getYear, 
+  getMonth, 
+  startOfMonth, 
+  addMonths, 
+  subMonths, 
+  isSameDay, 
+  isBefore, 
+  startOfToday, 
+  isValid,
+  eachDayOfInterval,
+  endOfMonth
+} from 'date-fns';
+import type { DateRange } from "react-day-picker";
+import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface AvailabilityCalendarProps {
   accommodationId: string;
   ownerId: string;
 }
 
-type DayStatus = "available" | "booked" | "maintenance" | "unavailable";
-
 export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityCalendarProps) {
   const { toast } = useToast();
-  const [currentMonthDate, setCurrentMonthDate] = useState<Date>(startOfMonth(new Date()));
-  const [availability, setAvailability] = useState<Record<string, DayStatus>>({}); // Store as "YYYY-MM-DD": status
+  const today = startOfToday();
+
+  const [currentDisplayMonth, setCurrentDisplayMonth] = useState<Date>(startOfMonth(today));
+  const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(undefined);
+  const [unavailableDays, setUnavailableDays] = useState<Set<string>>(new Set()); // Stores "YYYY-MM-DD"
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedDays, setSelectedDays] = useState<Date[]>([]);
-  const [editMode, setEditMode] = useState<DayStatus>("available");
 
-  const year = getYear(currentMonthDate);
-  const month = getMonth(currentMonthDate) + 1; // date-fns month is 0-indexed
-
-  const fetchAvailability = async (currentYear: number, currentMonth: number) => {
+  const fetchUnavailableDays = useCallback(async (monthToFetch: Date) => {
+    if (!accommodationId || !ownerId) return;
     setIsLoading(true);
-    const docId = `${accommodationId}_${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+    
+    const year = getYear(monthToFetch);
+    const month = getMonth(monthToFetch) + 1; // 1-12
+    const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
+    
+    const newUnavailable = new Set<string>();
+
     try {
       const docSnap = await getDoc(doc(db, 'availability', docId));
-      const newAvailabilityMap: Record<string, DayStatus> = {};
       if (docSnap.exists()) {
         const data = docSnap.data() as AvailabilityData;
         if (data.days) {
           Object.entries(data.days).forEach(([dayOfMonth, status]) => {
-            const fullDateStr = `${data.year}-${String(data.month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
-            if (isValid(parse(fullDateStr, 'yyyy-MM-dd', new Date()))) {
-               newAvailabilityMap[fullDateStr] = status as DayStatus;
+            // Assuming any entry in `days` means it's unavailable for some reason
+            if (status) { // Check if status is truthy (e.g., "unavailable", "maintenance")
+              const fullDateStr = `${data.year}-${String(data.month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+              if (isValid(parse(fullDateStr, 'yyyy-MM-dd', new Date()))) {
+                newUnavailable.add(fullDateStr);
+              }
             }
           });
         }
       }
-      setAvailability(newAvailabilityMap);
+      // For simplicity, this only fetches one month. A multi-month calendar view would need to fetch for all visible months.
+      setUnavailableDays(newUnavailable);
     } catch (error) {
-      console.error("Error fetching availability:", error);
+      console.error("Error fetching unavailable days:", error);
       toast({ title: "Error", description: "Could not load availability data.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [accommodationId, ownerId, toast]);
 
   useEffect(() => {
-    if (accommodationId && ownerId) {
-      fetchAvailability(year, month);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accommodationId, ownerId, year, month]); // fetch when month/year changes
+    fetchUnavailableDays(currentDisplayMonth);
+  }, [currentDisplayMonth, fetchUnavailableDays]);
 
-  const handleDayClick = (day: Date | undefined) => {
-    if (!day) return;
-    const dateStr = format(day, "yyyy-MM-dd");
-    setSelectedDays(prev =>
-      prev.some(d => isSameDay(d, day)) ? prev.filter(d => !isSameDay(d, day)) : [...prev, day]
-    );
-  };
-
-  const applyStatusToSelected = async () => {
-    if (selectedDays.length === 0) {
-      toast({ title: "No days selected", description: "Please select days on the calendar to update.", variant: "default" });
+  const handleDateOperation = async (markUnavailable: boolean) => {
+    if (!selectedRange || !selectedRange.from) {
+      toast({ title: "No date range selected", description: "Please select a start and end date.", variant: "default" });
       return;
     }
     if (!ownerId) {
-        toast({ title: "Error", description: "Owner ID is missing. Cannot save availability.", variant: "destructive" });
+        toast({ title: "Error", description: "Owner ID is missing.", variant: "destructive" });
         return;
     }
     setIsLoading(true);
 
-    // Group selected days by month/year
-    const updatesByMonth: Record<string, Record<string, DayStatus>> = {};
-    selectedDays.forEach(day => {
-      const y = getYear(day);
-      const m = getMonth(day) + 1;
-      const d = format(day, "dd");
+    const rangeStart = selectedRange.from;
+    const rangeEnd = selectedRange.to || selectedRange.from; // If no 'to', assume single day range
+
+    const datesToProcess = eachDayOfInterval({ start: rangeStart, end: rangeEnd });
+    const updatesByMonthDoc: Record<string, { year: number, month: number, daysToModify: Record<string, any> }> = {};
+
+    datesToProcess.forEach(date => {
+      const y = getYear(date);
+      const m = getMonth(date) + 1;
+      const dStr = format(date, "dd");
       const monthDocId = `${accommodationId}_${y}-${String(m).padStart(2, '0')}`;
-      if (!updatesByMonth[monthDocId]) {
-        updatesByMonth[monthDocId] = {};
+
+      if (!updatesByMonthDoc[monthDocId]) {
+        updatesByMonthDoc[monthDocId] = { year: y, month: m, daysToModify: {} };
       }
-      updatesByMonth[monthDocId][d] = editMode;
+      if (markUnavailable) {
+        updatesByMonthDoc[monthDocId].daysToModify[`days.${dStr}`] = "unavailable"; // Path for updating specific map field
+      } else {
+        updatesByMonthDoc[monthDocId].daysToModify[`days.${dStr}`] = deleteField(); // Path for deleting map field
+      }
     });
 
     try {
-      for (const [docId, daysToUpdate] of Object.entries(updatesByMonth)) {
-        const [_, currentYearStr, currentMonthStr] = docId.match(/_(\d{4})-(\d{2})$/) || [];
-        const currentYear = parseInt(currentYearStr, 10);
-        const currentMonth = parseInt(currentMonthStr, 10);
-
+      for (const [docId, { year, month, daysToModify }] of Object.entries(updatesByMonthDoc)) {
         const availabilityDocRef = doc(db, 'availability', docId);
         const docSnap = await getDoc(availabilityDocRef);
 
         if (docSnap.exists()) {
-          const existingDays = (docSnap.data() as AvailabilityData).days || {};
-          await updateDoc(availabilityDocRef, {
-            days: { ...existingDays, ...daysToUpdate },
+          await updateDoc(availabilityDocRef, daysToModify);
+        } else if (markUnavailable) { // Only create if marking unavailable and doc doesn't exist
+          // Reformat daysToModify for setDoc (remove 'days.' prefix)
+          const daysToSet: Record<string, string> = {};
+          Object.entries(daysToModify).forEach(([path, value]) => {
+            const dayKey = path.split('.')[1];
+            if (value !== deleteField()) { // only set if not deleting
+                 daysToSet[dayKey] = value as string;
+            }
           });
-        } else {
-          await setDoc(availabilityDocRef, {
-            accommodationId,
-            ownerId,
-            year: currentYear,
-            month: currentMonth,
-            days: daysToUpdate,
-          });
+          if (Object.keys(daysToSet).length > 0) {
+            await setDoc(availabilityDocRef, {
+              accommodationId,
+              ownerId,
+              year,
+              month,
+              days: daysToSet,
+            });
+          }
         }
       }
-      toast({ title: "Success", description: `Status set to "${editMode}" for selected days.` });
-      setSelectedDays([]); // Clear selection
-      await fetchAvailability(year, month); // Re-fetch current month's availability
+      const actionText = markUnavailable ? "marked as unavailable" : "made available";
+      toast({ title: "Success", description: `Selected dates have been ${actionText}.` });
+      setSelectedRange(undefined); // Clear selection
+      await fetchUnavailableDays(currentDisplayMonth); // Re-fetch current month's availability
     } catch (error) {
       console.error("Error updating availability:", error);
       toast({ title: "Error", description: "Could not update availability.", variant: "destructive" });
@@ -130,114 +154,115 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
       setIsLoading(false);
     }
   };
+
+  const unavailableDateObjects = Array.from(unavailableDays).map(dateStr => parse(dateStr, "yyyy-MM-dd", new Date()));
   
-  const dayIsSelected = (day: Date): boolean => {
-    return selectedDays.some(selectedDate => isSameDay(selectedDate, day));
+  const modifiers = { 
+    unavailable: unavailableDateObjects,
+    selected: selectedRange ? (selectedRange.to ? [selectedRange] : [selectedRange.from as Date]) : []
   };
-
-  const dayContent = (day: Date): React.ReactNode => {
-    const dateStr = format(day, "yyyy-MM-dd");
-    const status = availability[dateStr];
-    let statusColor = "bg-transparent";
-    if (status === "available") statusColor = "bg-green-200 dark:bg-green-700";
-    else if (status === "booked") statusColor = "bg-red-300 dark:bg-red-800";
-    else if (status === "maintenance") statusColor = "bg-yellow-200 dark:bg-yellow-700";
-    
-    const isPast = isBefore(day, startOfToday()) && !isSameDay(day, startOfToday());
-
-    return (
-      <div className={cn("relative w-full h-full flex items-center justify-center", isPast && "opacity-50")}>
-        <span className={cn("absolute inset-0 opacity-50 z-0", statusColor, dayIsSelected(day) && "ring-2 ring-primary ring-inset")}></span>
-        <span className="relative z-10">{format(day, "d")}</span>
-      </div>
-    );
+  
+  const modifiersStyles = {
+    unavailable: { 
+        backgroundColor: 'hsl(var(--destructive) / 0.2)', 
+        color: 'hsl(var(--destructive) / 0.9)',
+        textDecoration: 'line-through' 
+    },
+    selected: {
+        backgroundColor: 'hsl(var(--primary) / 0.3)',
+    }
   };
 
   return (
-    <div className="flex flex-col md:flex-row gap-6">
-      {/* Left Column: Controls */}
-      <div className="md:w-1/3 space-y-4 p-4 border rounded-lg bg-muted/30 shadow">
-        <h3 className="text-lg font-semibold">Calendar Setup</h3>
-        <div className="flex items-center justify-between gap-2">
-          <Button variant="outline" size="icon" onClick={() => setCurrentMonthDate(subMonths(currentMonthDate, 1))} disabled={isLoading}>
+    <Card className="shadow-lg">
+      <CardHeader>
+        <CardTitle className="text-xl">Set Unavailable Dates</CardTitle>
+        <CardDescription>
+          Select a date range on the calendar and mark it as unavailable for booking. 
+          Dates not explicitly marked unavailable are considered available.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col items-center gap-6">
+        <div className="flex items-center justify-center gap-2 w-full max-w-md">
+          <Button variant="outline" size="icon" onClick={() => setCurrentDisplayMonth(subMonths(currentDisplayMonth, 1))} disabled={isLoading}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-lg font-semibold w-32 text-center">
-            {format(currentMonthDate, "MMMM yyyy")}
+          <span className="text-lg font-semibold w-40 text-center">
+            {format(currentDisplayMonth, "MMMM yyyy")}
           </span>
-          <Button variant="outline" size="icon" onClick={() => setCurrentMonthDate(addMonths(currentMonthDate, 1))} disabled={isLoading}>
+          <Button variant="outline" size="icon" onClick={() => setCurrentDisplayMonth(addMonths(currentDisplayMonth, 1))} disabled={isLoading}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
-        <div>
-          <label htmlFor="status-select" className="block text-sm font-medium text-gray-700 mb-1">
-            Set status for selected days:
-          </label>
-          <Select value={editMode} onValueChange={(value) => setEditMode(value as DayStatus)} disabled={isLoading}>
-            <SelectTrigger id="status-select" className="w-full">
-              <SelectValue placeholder="Set status to..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="available">Available</SelectItem>
-              <SelectItem value="booked">Booked</SelectItem>
-              <SelectItem value="maintenance">Maintenance</SelectItem>
-              <SelectItem value="unavailable">Unavailable (Clear Status)</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <Button onClick={applyStatusToSelected} disabled={isLoading || selectedDays.length === 0} className="w-full">
-          {isLoading ? <Loader2 className="animate-spin mr-2"/> : null}
-          Apply to Selected ({selectedDays.length})
-        </Button>
-        <div className="text-xs text-muted-foreground mt-4 space-y-1 pt-4 border-t">
-            <p><strong>How to use:</strong></p>
-            <p>1. Click on days in the calendar to select/deselect them.</p>
-            <p>2. Choose the desired status from the dropdown.</p>
-            <p>3. Click "Apply to Selected" to update.</p>
-            <p>4. "Unavailable" clears any existing status.</p>
-            <p>Note: Days without an explicit status are considered unavailable.</p>
-        </div>
-      </div>
 
-      {/* Right Column: Calendar Display */}
-      <div className="md:w-2/3">
         {isLoading && (
-          <div className="flex items-center justify-center py-10 h-full">
+          <div className="flex items-center justify-center py-10 h-full w-full">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="ml-3 text-muted-foreground">Loading availability...</p>
           </div>
         )}
         {!isLoading && (
           <Calendar
-            month={currentMonthDate}
-            onMonthChange={setCurrentMonthDate}
-            mode="multiple"
-            min={0} // Allow selecting multiple disconnected days
-            selected={selectedDays}
-            onSelect={(days) => setSelectedDays(days || [])}
+            month={currentDisplayMonth}
+            onMonthChange={setCurrentDisplayMonth}
+            mode="range"
+            selected={selectedRange}
+            onSelect={setSelectedRange}
+            disabled={(date) => isBefore(date, today)}
+            modifiers={modifiers}
+            modifiersClassNames={{ unavailable: "opacity-70 line-through !bg-destructive/20 !text-destructive-foreground/70", selected: "!bg-primary/30" }}
             numberOfMonths={1}
-            components={{
-              DayContent: ({ date, activeModifiers, displayMonth }) => {
-                  // Ensure date is not null or undefined
-                  if (!date) return <></>;
-                  if (getMonth(date) !== getMonth(displayMonth)) return <></>; // Render empty for outside days
-                  return dayContent(date);
-              }
-            }}
-            className="rounded-md border shadow-md p-0" // Added p-0 as custom content handles padding
-            classNames={{
-              day_selected: "", // Disable default selection styling handled by dayContent
-              day_outside: "text-muted-foreground opacity-50 invisible", 
-              cell: "p-0 aspect-square", // Ensure cells are square and have no padding
-              day: "h-full w-full rounded-none", // Day takes full cell height/width
-              caption_label: "text-lg",
-              head_cell: "text-muted-foreground rounded-md w-full pb-1 text-[0.8rem]", // Full width for head cells
-              row: "flex w-full mt-1.5", // Consistent row spacing
-              table: "w-full border-collapse space-y-1.5", // Consistent table spacing
-            }}
+            className="rounded-md border shadow-md p-4"
           />
         )}
-      </div>
-    </div>
+
+        <div className="w-full max-w-md space-y-4 mt-4">
+            <div className="grid grid-cols-2 gap-4">
+                <div>
+                    <Label htmlFor="start-date-display" className="text-sm font-medium">Selected Start Date</Label>
+                    <Input 
+                        id="start-date-display" 
+                        readOnly 
+                        value={selectedRange?.from ? format(selectedRange.from, "PPP") : "Not selected"}
+                        className="mt-1 bg-muted/30"
+                    />
+                </div>
+                <div>
+                    <Label htmlFor="end-date-display" className="text-sm font-medium">Selected End Date</Label>
+                    <Input 
+                        id="end-date-display" 
+                        readOnly 
+                        value={selectedRange?.to ? format(selectedRange.to, "PPP") : (selectedRange?.from ? format(selectedRange.from, "PPP") : "Not selected")}
+                        className="mt-1 bg-muted/30"
+                    />
+                </div>
+            </div>
+           <div className="flex gap-4">
+            <Button 
+                onClick={() => handleDateOperation(true)} 
+                disabled={isLoading || !selectedRange?.from}
+                className="w-full bg-destructive hover:bg-destructive/90"
+            >
+                {isLoading ? <Loader2 className="animate-spin mr-2"/> : null}
+                Mark Range as Unavailable
+            </Button>
+            <Button 
+                onClick={() => handleDateOperation(false)} 
+                disabled={isLoading || !selectedRange?.from}
+                variant="outline"
+                className="w-full"
+            >
+                {isLoading ? <Loader2 className="animate-spin mr-2"/> : null}
+                Make Range Available
+            </Button>
+           </div>
+           <p className="text-xs text-muted-foreground text-center pt-2">
+             Unavailable dates will be blocked for new bookings. Making them available removes the block.
+           </p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
+
+    
