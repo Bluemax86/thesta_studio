@@ -12,8 +12,7 @@ import { EditAccommodationForm } from '@/components/admin/EditAccommodationForm'
 import { AvailabilityCalendar } from '@/components/admin/AvailabilityCalendar';
 import { AccommodationAnalytics } from '@/components/admin/AccommodationAnalytics';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, ShieldAlert } from 'lucide-react';
-import Link from 'next/link';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,7 +39,6 @@ export default function ManageAccommodationPage() {
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
-        // isLoading remains true, profile fetch will handle it
       } else {
         setCurrentUser(null);
         setUserProfile(null);
@@ -56,18 +54,16 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      // If auth effect found a user, isLoading is true, and this effect will proceed.
-      // If auth effect already set isLoading to false (no user), this means we've already decided to redirect, so exit.
-      if (!isLoading) return; 
+      if (isLoading) setIsLoading(false); // No user, stop loading if it was still true
+      return; 
     }
     
-    // Ensure isLoading is true if we are about to fetch profile, unless we are already redirecting.
     if (!isLoading) setIsLoading(true);
     setError(null);
 
     const fetchUserProfile = async () => {
       try {
-        const profileDocRef = doc(db, 'profiles', currentUser!.uid); // currentUser is checked above
+        const profileDocRef = doc(db, 'profiles', currentUser!.uid);
         const profileDocSnap = await getDoc(profileDocRef);
         if (profileDocSnap.exists()) {
           const profileData = profileDocSnap.data() as UserProfile;
@@ -94,19 +90,13 @@ export default function ManageAccommodationPage() {
       }
     };
 
-    if (currentUser) {
-        fetchUserProfile();
-    }
-    // This effect depends only on currentUser. 
-    // isLoading is managed internally or by subsequent effects.
-  }, [currentUser, router, toast]);
+    fetchUserProfile();
+  }, [currentUser, router, toast]); // Removed isLoading and userProfile from deps
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      // If we are already in an error state or missing prerequisites, and not loading, don't start loading.
-      // If loading was true from previous step, it will be set false if criteria not met.
       if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser || !id )) {
          setIsLoading(false);
       }
@@ -125,7 +115,6 @@ export default function ManageAccommodationPage() {
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
           setAccommodation(null);
           router.push('/admin/dashboard');
-          setIsLoading(false);
         } else {
             const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
             ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
@@ -147,15 +136,14 @@ export default function ManageAccommodationPage() {
             reviewsCount: data.reviewsCount || 0,
             });
             setError(null);
-            setIsLoading(false);
         }
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
         setAccommodation(null); 
         router.push('/admin/dashboard');
-        setIsLoading(false);
       }
+      setIsLoading(false); // Set loading to false after data processing or error
     }, (err) => {
       const fetchError = err instanceof Error ? err.message : "Failed to load accommodation data.";
       setError(fetchError);
@@ -165,7 +153,7 @@ export default function ManageAccommodationPage() {
     });
 
     return () => unsubscribeAccommodation();
-  }, [id, currentUser, userProfile, router, toast]);
+  }, [id, currentUser, userProfile, router, toast]); // Removed isLoading from deps
 
 
   const handleAccommodationUpdated = () => {
@@ -232,14 +220,9 @@ export default function ManageAccommodationPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="mb-6 flex items-center">
-          <Button variant="outline" size="icon" asChild className="mr-6 flex-shrink-0">
-            <Link href="/admin/dashboard" aria-label="Back to Dashboard">
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-          </Button>
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-grow min-w-0"> {/* Added min-w-0 here */}
-            <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex">
+        <div className="mb-6">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex mb-6">
               <TabsTrigger value="details">Manage Details</TabsTrigger>
               <TabsTrigger value="availability">Availability</TabsTrigger>
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
