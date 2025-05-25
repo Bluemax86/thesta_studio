@@ -26,7 +26,6 @@ import {
 } from 'date-fns';
 import type { DateRange, DayContentProps } from "react-day-picker";
 import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 interface AvailabilityCalendarProps {
@@ -101,7 +100,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
     datesToProcess.forEach(date => {
       const y = getYear(date);
       const m = getMonth(date) + 1;
-      const dStr = format(date, "dd"); // Corrected format for day key
+      const dStr = format(date, "dd"); 
       const monthDocId = `${accommodationId}_${y}-${String(m).padStart(2, '0')}`;
 
       if (!updatesByMonthDoc[monthDocId]) {
@@ -118,7 +117,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
       const batch = writeBatch(db);
       for (const [docId, { year, month, daysToModify }] of Object.entries(updatesByMonthDoc)) {
         const availabilityDocRef = doc(db, 'availability', docId);
-        const docSnap = await getDoc(availabilityDocRef); // Check existence before batching
+        const docSnap = await getDoc(availabilityDocRef); 
 
         if (docSnap.exists()) {
           batch.update(availabilityDocRef, daysToModify);
@@ -155,7 +154,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
   };
   
   const dayIsUnavailable = (day: Date): boolean => {
-    return unavailableDays.has(format(day, "yyyy-MM-dd")); // Corrected format
+    return unavailableDays.has(format(day, "yyyy-MM-dd"));
   };
 
   const dayIsSelected = (day: Date): boolean => {
@@ -193,17 +192,12 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
     );
   };
 
-
   return (
-    <Card className="shadow-lg">
-      <CardHeader>
-        {/* Title is now in parent page */}
-        <CardDescription>
+    <div className="flex flex-col items-center gap-6 py-4">
+        <p className="text-sm text-muted-foreground text-center px-4">
           Select a date range on the calendar. Unavailable dates will be blocked for new bookings. 
           Dates not explicitly marked unavailable are considered available.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-6">
+        </p>
         <div className="flex items-center justify-center gap-2 w-full max-w-md">
           <Button variant="outline" size="icon" onClick={() => setCurrentDisplayMonth(subMonths(currentDisplayMonth, 1))} disabled={isLoading}>
             <ChevronLeft className="h-4 w-4" />
@@ -235,7 +229,6 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
           className="rounded-md border shadow-md p-4"
         />
         
-
         <div className="w-full max-w-md space-y-4 mt-4">
             <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -280,7 +273,6 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
              Unavailable dates will be blocked for new bookings. Making them available removes the block.
            </p>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }

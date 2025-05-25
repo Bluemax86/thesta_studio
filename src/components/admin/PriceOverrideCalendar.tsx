@@ -27,7 +27,6 @@ import {
   isSameDay
 } from 'date-fns';
 import { Loader2, ChevronLeft, ChevronRight, DollarSign, Percent, Tag } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 interface PriceOverrideCalendarProps {
@@ -88,7 +87,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       toast({ title: "No date range selected", description: "Please select a start and end date.", variant: "default" });
       return;
     }
-    const adjustmentValue = parseFloat(adjustmentInput); // Use parseFloat for percentages too
+    const adjustmentValue = parseFloat(adjustmentInput); 
     if (!remove && (isNaN(adjustmentValue) || adjustmentInput.trim() === "")) {
         toast({ title: "Invalid Amount", description: "Please enter a valid number for the price adjustment.", variant: "destructive" });
         return;
@@ -156,7 +155,6 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       toast({ title: "Success", description: `Price adjustments for selected dates have been ${actionText}.` });
       setSelectedRange(undefined);
       setAdjustmentInput("");
-      // setAdjustmentType("fixed"); // Optionally reset type
       await fetchPriceOverrides(currentDisplayMonth);
     } catch (error) {
       console.error("Error updating price overrides:", error);
@@ -236,13 +234,10 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
   };
 
   return (
-    <Card className="shadow-lg">
-      <CardHeader>
-        <CardDescription>
+    <div className="flex flex-col items-center gap-6 py-4">
+        <p className="text-sm text-muted-foreground text-center px-4">
           Select a date range, choose adjustment type, enter value, and apply.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-6">
+        </p>
         <div className="flex items-center justify-center gap-2 w-full max-w-md">
           <Button variant="outline" size="icon" onClick={() => setCurrentDisplayMonth(subMonths(currentDisplayMonth, 1))} disabled={isLoading}>
             <ChevronLeft className="h-4 w-4" />
@@ -359,7 +354,6 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
             </Button>
            </div>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }
