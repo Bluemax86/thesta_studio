@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteField, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { AvailabilityData } from '@/lib/types';
 import { 
@@ -24,7 +24,7 @@ import {
   eachDayOfInterval,
   isSameDay
 } from 'date-fns';
-import type { DateRange, DayContentProps } from "react-day-picker"; // Added DayContentProps
+import type { DateRange, DayContentProps } from "react-day-picker";
 import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -40,7 +40,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
 
   const [currentDisplayMonth, setCurrentDisplayMonth] = useState<Date>(startOfMonth(today));
   const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(undefined);
-  const [unavailableDays, setUnavailableDays] = useState<Set<string>>(new Set()); // Stores "YYYY-MM-DD"
+  const [unavailableDays, setUnavailableDays] = useState<Set<string>>(new Set()); // Stores "yyyy-MM-dd"
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchUnavailableDays = useCallback(async (monthToFetch: Date) => {
@@ -101,7 +101,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
     datesToProcess.forEach(date => {
       const y = getYear(date);
       const m = getMonth(date) + 1;
-      const dStr = format(date, "dd");
+      const dStr = format(date, "dd"); // Corrected format for day key
       const monthDocId = `${accommodationId}_${y}-${String(m).padStart(2, '0')}`;
 
       if (!updatesByMonthDoc[monthDocId]) {
@@ -115,12 +115,13 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
     });
 
     try {
+      const batch = writeBatch(db);
       for (const [docId, { year, month, daysToModify }] of Object.entries(updatesByMonthDoc)) {
         const availabilityDocRef = doc(db, 'availability', docId);
-        const docSnap = await getDoc(availabilityDocRef);
+        const docSnap = await getDoc(availabilityDocRef); // Check existence before batching
 
         if (docSnap.exists()) {
-          await updateDoc(availabilityDocRef, daysToModify);
+          batch.update(availabilityDocRef, daysToModify);
         } else if (markUnavailable) { 
           const daysToSet: Record<string, string> = {};
           Object.entries(daysToModify).forEach(([path, value]) => {
@@ -130,7 +131,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
             }
           });
           if (Object.keys(daysToSet).length > 0) {
-            await setDoc(availabilityDocRef, {
+            batch.set(availabilityDocRef, {
               accommodationId,
               ownerId,
               year,
@@ -140,6 +141,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
           }
         }
       }
+      await batch.commit();
       const actionText = markUnavailable ? "marked as unavailable" : "made available";
       toast({ title: "Success", description: `Selected dates have been ${actionText}.` });
       setSelectedRange(undefined); 
@@ -153,7 +155,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
   };
   
   const dayIsUnavailable = (day: Date): boolean => {
-    return unavailableDays.has(format(day, "yyyy-MM-DD"));
+    return unavailableDays.has(format(day, "yyyy-MM-dd")); // Corrected format
   };
 
   const dayIsSelected = (day: Date): boolean => {
@@ -165,7 +167,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
   };
 
   const dayContent = (props: DayContentProps) => {
-    const { date: day, activeModifiers, displayMonth } = props; // Use props.date as day
+    const { date: day } = props; 
 
     if (!isValid(day)) {
       console.warn("Invalid date passed to dayContent in AvailabilityCalendar:", day);
@@ -183,7 +185,7 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
           "relative w-full h-full flex items-center justify-center rounded-sm",
           isPast && "opacity-60 cursor-not-allowed",
           dayIsSelected(day) && !dayIsUnavailable(day) && "bg-primary/20",
-          dayIsSelected(day) && dayIsUnavailable(day) && "bg-destructive/50", // More specific for selected unavailable
+          dayIsSelected(day) && dayIsUnavailable(day) && "bg-destructive/50", 
           !dayIsSelected(day) && dayIsUnavailable(day) && dayStatusStyle
       )}>
         <span className="relative z-10">{format(day, "d")}</span>

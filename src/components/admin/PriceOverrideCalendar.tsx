@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteField, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { PriceOverrideData } from '@/lib/types';
 import { 
@@ -24,7 +24,7 @@ import {
   eachDayOfInterval,
   isSameDay
 } from 'date-fns';
-import type { DateRange, DayContentProps } from "react-day-picker"; // Added DayContentProps
+import type { DateRange, DayContentProps } from "react-day-picker";
 import { Loader2, ChevronLeft, ChevronRight, DollarSign, Tag } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -41,7 +41,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
 
   const [currentDisplayMonth, setCurrentDisplayMonth] = useState<Date>(startOfMonth(today));
   const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(undefined);
-  const [priceAdjustments, setPriceAdjustments] = useState<Record<string, number>>({}); // Stores "YYYY-MM-DD": adjustmentAmount
+  const [priceAdjustments, setPriceAdjustments] = useState<Record<string, number>>({}); // Stores "yyyy-MM-dd": adjustmentAmount
   const [adjustmentInput, setAdjustmentInput] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -106,7 +106,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     datesToProcess.forEach(date => {
       const y = getYear(date);
       const m = getMonth(date) + 1;
-      const dStr = format(date, "dd");
+      const dStr = format(date, "dd"); // Corrected format for day key
       const monthDocId = `${accommodationId}_${y}-${String(m).padStart(2, '0')}`;
 
       if (!updatesByMonthDoc[monthDocId]) {
@@ -120,12 +120,13 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     });
 
     try {
+      const batch = writeBatch(db);
       for (const [docId, { year, month, adjustmentsToApply }] of Object.entries(updatesByMonthDoc)) {
         const priceOverrideDocRef = doc(db, 'priceOverrides', docId);
-        const docSnap = await getDoc(priceOverrideDocRef);
+        const docSnap = await getDoc(priceOverrideDocRef); // Check existence before batching
 
         if (docSnap.exists()) {
-          await updateDoc(priceOverrideDocRef, adjustmentsToApply);
+          batch.update(priceOverrideDocRef, adjustmentsToApply);
         } else if (!remove) { 
           const adjustmentsToSet: Record<string, number> = {};
           Object.entries(adjustmentsToApply).forEach(([path, value]) => {
@@ -135,7 +136,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
             }
           });
           if (Object.keys(adjustmentsToSet).length > 0) {
-            await setDoc(priceOverrideDocRef, {
+            batch.set(priceOverrideDocRef, {
               accommodationId,
               ownerId,
               year,
@@ -145,6 +146,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
           }
         }
       }
+      await batch.commit();
       const actionText = remove ? "removed" : `set to ${adjustmentAmount >= 0 ? '+' : ''}${adjustmentAmount}`;
       toast({ title: "Success", description: `Price adjustments for selected dates have been ${actionText}.` });
       setSelectedRange(undefined);
@@ -167,14 +169,14 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
   };
 
   const dayContent = (props: DayContentProps) => {
-    const { date: day, activeModifiers, displayMonth } = props; // Use props.date as day
+    const { date: day } = props; 
 
     if (!isValid(day)) {
       console.warn("Invalid date passed to dayContent in PriceOverrideCalendar:", day);
       return <div className="relative w-full h-full flex items-center justify-center p-0.5 text-destructive">!</div>;
     }
     
-    const formattedDayString = format(day, "yyyy-MM-DD");
+    const formattedDayString = format(day, "yyyy-MM-dd"); // Corrected format
     const adjustment = priceAdjustments[formattedDayString];
     const isPast = isBefore(day, today);
     
