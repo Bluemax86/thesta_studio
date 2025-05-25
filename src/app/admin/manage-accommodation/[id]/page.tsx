@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 
@@ -37,13 +37,11 @@ export default function ManageAccommodationPage() {
   // Effect for auth state
   useEffect(() => {
     setIsLoading(true); 
-    console.log("[ManageAccommodationPage] Auth effect: Subscribing to onAuthStateChanged.");
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
-        console.log(`[ManageAccommodationPage] Auth effect: User found (UID: ${user.uid}). Setting currentUser.`);
         setCurrentUser(user);
+        // isLoading remains true, profile fetch will handle it
       } else {
-        console.log("[ManageAccommodationPage] Auth effect: No user found. Redirecting to /.");
         setCurrentUser(null);
         setUserProfile(null);
         setAccommodation(null);
@@ -52,25 +50,20 @@ export default function ManageAccommodationPage() {
         setIsLoading(false); 
       }
     });
-    return () => {
-      console.log("[ManageAccommodationPage] Auth effect: Unsubscribing from onAuthStateChanged.");
-      unsubscribeAuth();
-    }
+    return () => unsubscribeAuth();
   }, [router, toast]);
 
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      // If still loading and no current user yet (but auth might be pending), don't prematurely stop loading.
-      // If auth explicitly determined no user (handled by first effect), isLoading would already be false.
+      // If auth effect already set isLoading to false (no user), this effect won't run.
+      // If auth effect found a user, isLoading is true, and this effect will proceed.
       return;
     }
     
-    // Only set isLoading true here if we are genuinely starting profile fetch.
-    // It might already be true from the auth effect.
-    if (!userProfile && !isLoading) setIsLoading(true); 
+    // Ensure isLoading is true if we are about to fetch profile
+    if (!isLoading) setIsLoading(true);
     setError(null);
-    console.log(`[ManageAccommodationPage] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile.`);
 
     const fetchUserProfile = async () => {
       try {
@@ -78,49 +71,41 @@ export default function ManageAccommodationPage() {
         const profileDocSnap = await getDoc(profileDocRef);
         if (profileDocSnap.exists()) {
           const profileData = profileDocSnap.data() as UserProfile;
-          console.log(`[ManageAccommodationPage] Profile effect: Profile found for UID ${currentUser.uid}, Role: ${profileData.role}`);
           setUserProfile(profileData);
           if (profileData.role !== 'admin') {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
             router.push('/');
-            setIsLoading(false); 
+            setIsLoading(false);
           }
-          // If user is admin, isLoading remains true for accommodation fetching or is set false by that effect's finally block.
+          // If admin, isLoading remains true for accommodation fetching or is set false by that effect's finally block.
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
-          console.warn(`[ManageAccommodationPage] Profile effect: User profile not found for UID ${currentUser.uid}. Redirecting.`);
           router.push('/');
           setIsLoading(false);
         }
       } catch (err) {
-        console.error('[ManageAccommodationPage] Profile effect: Error fetching user profile:', err);
         const fetchError = err instanceof Error ? err.message : "Failed to load user profile.";
         setError(fetchError);
         toast({ title: "Error", description: fetchError, variant: "destructive" });
         router.push('/');
-        setIsLoading(false); 
+        setIsLoading(false);
       }
-      // Don't set isLoading false here; let the accommodation fetching effect handle the final isLoading state.
     };
     fetchUserProfile();
-  }, [currentUser, router, toast]); // Removed isLoading, userProfile from deps
+  }, [currentUser, router, toast]);
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      // If prerequisites are not met, and we are still in a loading state from previous effects,
-      // ensure we eventually stop loading if this path is terminal for data loading.
       if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser)) {
-         console.log("[ManageAccommodationPage] Accommodation effect: Prerequisites not met. Setting isLoading false.");
          setIsLoading(false);
       }
       return;
     }
     
-    console.log(`[ManageAccommodationPage] Accommodation effect: Fetching accommodation (ID: ${id}) for admin (UID: ${currentUser.uid}).`);
     if (!isLoading) setIsLoading(true); 
     setError(null); 
 
@@ -133,12 +118,12 @@ export default function ManageAccommodationPage() {
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
           setAccommodation(null);
           router.push('/admin/dashboard');
+          setIsLoading(false);
         } else {
             const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
             ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
             : [];
             
-            console.log(`[ManageAccommodationPage] Accommodation effect: Accommodation data received for ID: ${docSnap.id}`);
             setAccommodation({
             id: docSnap.id,
             ownerId: data.ownerId,
@@ -147,7 +132,7 @@ export default function ManageAccommodationPage() {
             location: data.location,
             pricePerNight: data.pricePerNight,
             maxGuests: data.maxGuests,
-            description: data.description, // Ensure this is the long one
+            description: data.description,
             thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
             images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
             amenities: mapStoredAmenities(amenitiesFromDb),
@@ -155,28 +140,25 @@ export default function ManageAccommodationPage() {
             reviewsCount: data.reviewsCount || 0,
             });
             setError(null);
+            setIsLoading(false);
         }
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
         setAccommodation(null); 
         router.push('/admin/dashboard');
+        setIsLoading(false);
       }
-      setIsLoading(false); 
     }, (err) => {
-      console.error("[ManageAccommodationPage] Accommodation effect: Error fetching accommodation with onSnapshot:", err);
       const fetchError = err instanceof Error ? err.message : "Failed to load accommodation data.";
       setError(fetchError);
       toast({ title: "Error", description: fetchError, variant: "destructive" });
       setAccommodation(null); 
-      setIsLoading(false); 
+      setIsLoading(false);
     });
 
-    return () => {
-      console.log("[ManageAccommodationPage] Accommodation effect: Unsubscribing from accommodation listener.");
-      unsubscribeAccommodation();
-    };
-  }, [id, currentUser, userProfile, router, toast]); 
+    return () => unsubscribeAccommodation();
+  }, [id, currentUser, userProfile, router, toast]);
 
 
   const handleAccommodationUpdated = () => {
@@ -244,12 +226,12 @@ export default function ManageAccommodationPage() {
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
         <div className="mb-6 flex items-center">
-          <Button variant="outline" size="icon" asChild className="mr-6">
+          <Button variant="outline" size="icon" asChild className="mr-6 flex-shrink-0">
             <Link href="/admin/dashboard" aria-label="Back to Dashboard">
               <ArrowLeft className="h-5 w-5" />
             </Link>
           </Button>
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-grow">
             <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex">
               <TabsTrigger value="details">Manage Details</TabsTrigger>
               <TabsTrigger value="availability">Availability</TabsTrigger>
@@ -274,7 +256,7 @@ export default function ManageAccommodationPage() {
                <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="text-xl">Manage Availability</CardTitle>
-                  <CardDescription>Set available dates, block off periods, or manage pricing for {accommodation.name}.</CardDescription>
+                  {/* Removed CardDescription for brevity, can be re-added if needed */}
                 </CardHeader>
                 <CardContent>
                   {accommodation && <AvailabilityCalendar accommodationId={accommodation.id} ownerId={accommodation.ownerId} />}
@@ -286,7 +268,7 @@ export default function ManageAccommodationPage() {
               <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="text-xl">View Analytics</CardTitle>
-                  <CardDescription>Review performance data and insights for {accommodation.name}.</CardDescription>
+                  {/* Removed CardDescription for brevity */}
                 </CardHeader>
                 <CardContent>
                   <AccommodationAnalytics accommodationId={accommodation.id} />
