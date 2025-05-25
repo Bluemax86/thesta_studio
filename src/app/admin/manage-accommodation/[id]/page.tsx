@@ -36,33 +36,43 @@ export default function ManageAccommodationPage() {
 
   // Effect for auth state
   useEffect(() => {
+    console.log("[ManageAccPage] Auth effect: Subscribing.");
     setIsLoading(true); 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
+        console.log("[ManageAccPage] Auth effect: User found.");
         setCurrentUser(user);
+        // isLoading remains true, profile fetching is next
       } else {
+        console.log("[ManageAccPage] Auth effect: No user. Redirecting.");
         setCurrentUser(null);
         setUserProfile(null);
         setAccommodation(null);
         toast({ title: "Authentication Required", description: "Please log in to manage accommodations.", variant: "destructive" });
         router.push('/');
-        // No need to setIsLoading(false) here, as the next effect will handle it or redirect.
+        setIsLoading(false); // Auth check complete, decision made
       }
     });
-    return () => unsubscribeAuth();
+    return () => {
+      console.log("[ManageAccPage] Auth effect: Unsubscribing.");
+      unsubscribeAuth();
+    }
   }, [router, toast]);
 
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      if (isLoading && !auth.currentUser) { // Ensure we only set loading false if it was true and no user
+      // This case should be handled by the auth effect setting isLoading to false if no user
+      if (isLoading && !auth.currentUser) { 
+          console.log("[ManageAccPage] Profile effect: No currentUser, auth.currentUser also null. Setting isLoading false.");
           setIsLoading(false); 
       }
       return; 
     }
     
     // Only set loading to true if it's not already and we don't have a profile yet.
-    if (!userProfile) setIsLoading(true); // Set loading true as we begin fetching profile.
+    console.log(`[ManageAccPage] Profile effect: currentUser (UID: ${currentUser.uid}). Fetching profile.`);
+    if (!userProfile && !isLoading) setIsLoading(true); 
     setError(null);
 
     const fetchUserProfile = async () => {
@@ -71,50 +81,46 @@ export default function ManageAccommodationPage() {
         const profileDocSnap = await getDoc(profileDocRef);
         if (profileDocSnap.exists()) {
           const profileData = profileDocSnap.data() as UserProfile;
+          console.log(`[ManageAccPage] Profile effect: Profile found. Role: ${profileData.role}`);
           setUserProfile(profileData);
           if (profileData.role !== 'admin') {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
-            setIsLoading(false); // Not admin, finish loading.
+            setIsLoading(false); 
             router.push('/');
           }
-          // If admin, isLoading is managed by the accommodation fetching effect or this effect's finally.
+          // If admin, isLoading remains true, accommodation fetching is next
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
-          setIsLoading(false); // Profile not found, finish loading.
+          setIsLoading(false); 
           router.push('/');
         }
       } catch (err) {
         const fetchError = err instanceof Error ? err.message : "Failed to load user profile.";
         setError(fetchError);
         toast({ title: "Error", description: fetchError, variant: "destructive" });
-        setIsLoading(false); // Error fetching profile, finish loading.
+        setIsLoading(false); 
         router.push('/');
       }
-      // Do not set isLoading(false) here if user is admin and profile found, let accommodation effect handle it.
-      // If we reach here and haven't set accommodation yet (meaning user is not admin/error occurred), ensure loading is false.
-      if (!accommodation && userProfile && userProfile.role !== 'admin') {
-          setIsLoading(false);
-      }
+      // If not admin or error, isLoading is set false. If admin, accommodation effect will handle it.
     };
 
     fetchUserProfile();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, router, toast]); // Removed userProfile from deps as it's set here.
+  }, [currentUser, router, toast]);
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      // If we have enough info to know we shouldn't fetch, and isLoading is true, set it to false.
-      if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser || !id || !userProfile )) {
+      if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser || !id )) {
+         console.log("[ManageAccPage] Accommodation effect: Pre-conditions not met. Setting isLoading false.");
          setIsLoading(false);
       }
       return;
     }
     
-    // Set loading true only if it's not already, indicating start of accommodation fetch.
+    console.log(`[ManageAccPage] Accommodation effect: All checks passed for UID ${currentUser.uid}, Role ${userProfile.role}, AccID ${id}. Fetching data.`);
     if (!isLoading) setIsLoading(true); 
     setError(null); 
 
@@ -122,11 +128,13 @@ export default function ManageAccommodationPage() {
     const unsubscribeAccommodation = onSnapshot(accommodationDocRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data() as DocumentData;
+        console.log(`[ManageAccPage] Accommodation effect: Snapshot received. OwnerID: ${data.ownerId}`);
         if (data.ownerId !== currentUser.uid) {
           setError("Access Denied: You do not own this accommodation.");
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
           setAccommodation(null);
           router.push('/admin/dashboard');
+          setIsLoading(false); // Access denied, loading finished.
         } else {
             const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
             ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
@@ -148,14 +156,15 @@ export default function ManageAccommodationPage() {
               reviewsCount: data.reviewsCount || 0,
             });
             setError(null);
+            setIsLoading(false); // Data loaded, finish loading.
         }
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
         setAccommodation(null); 
         router.push('/admin/dashboard');
+        setIsLoading(false); // Not found, loading finished.
       }
-      setIsLoading(false); // Data loaded or error handled, finish loading.
     }, (err) => {
       const fetchError = err instanceof Error ? err.message : "Failed to load accommodation data.";
       setError(fetchError);
@@ -164,9 +173,11 @@ export default function ManageAccommodationPage() {
       setIsLoading(false); // Error in listener, finish loading.
     });
 
-    return () => unsubscribeAccommodation();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, currentUser, userProfile, router, toast]); // isLoading removed from deps
+    return () => {
+      console.log("[ManageAccPage] Accommodation effect: Unsubscribing from accommodation listener.");
+      unsubscribeAccommodation();
+    }
+  }, [id, currentUser, userProfile, router, toast]); 
 
 
   const handleAccommodationUpdated = () => {
@@ -207,6 +218,8 @@ export default function ManageAccommodationPage() {
   }
 
   if (!currentUser || !userProfile || userProfile.role !== 'admin' || !accommodation) {
+    // This case should ideally be caught by isLoading or error states above.
+    // But as a fallback:
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -233,9 +246,6 @@ export default function ManageAccommodationPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="mb-6">
-          {/* This title was removed as per user request */}
-        </div>
         <div>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="grid w-full grid-cols-4 md:w-auto md:inline-flex mb-6">
@@ -273,7 +283,7 @@ export default function ManageAccommodationPage() {
             <TabsContent value="manage-price" className="mt-6">
                <Card className="shadow-lg">
                 <CardHeader>
-                  <CardTitle className="text-xl">Manage Price for: {accommodation.name}</CardTitle>
+                  <CardTitle className="text-xl">Manage Price for: {accommodation.name} - ${accommodation.pricePerNight}/night (Base)</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {accommodation && <PriceOverrideCalendar 

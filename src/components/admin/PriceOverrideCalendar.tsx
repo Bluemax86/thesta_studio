@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
+import type { DayContentProps, DateRange } from "react-day-picker";
 import { Calendar } from '@/components/ui/calendar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +25,6 @@ import {
   eachDayOfInterval,
   isSameDay
 } from 'date-fns';
-import type { DateRange, DayContentProps } from "react-day-picker";
 import { Loader2, ChevronLeft, ChevronRight, DollarSign, Tag } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -106,7 +106,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     datesToProcess.forEach(date => {
       const y = getYear(date);
       const m = getMonth(date) + 1;
-      const dStr = format(date, "dd"); // Corrected format for day key
+      const dStr = format(date, "dd"); 
       const monthDocId = `${accommodationId}_${y}-${String(m).padStart(2, '0')}`;
 
       if (!updatesByMonthDoc[monthDocId]) {
@@ -123,7 +123,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       const batch = writeBatch(db);
       for (const [docId, { year, month, adjustmentsToApply }] of Object.entries(updatesByMonthDoc)) {
         const priceOverrideDocRef = doc(db, 'priceOverrides', docId);
-        const docSnap = await getDoc(priceOverrideDocRef); // Check existence before batching
+        const docSnap = await getDoc(priceOverrideDocRef); 
 
         if (docSnap.exists()) {
           batch.update(priceOverrideDocRef, adjustmentsToApply);
@@ -163,7 +163,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
   const dayIsSelected = (day: Date): boolean => {
     if (!selectedRange?.from) return false;
     if (selectedRange.to) {
-      return day >= selectedRange.from && day <= selectedRange.to;
+      return !isBefore(day, selectedRange.from) && !isBefore(selectedRange.to, day);
     }
     return isSameDay(day, selectedRange.from);
   };
@@ -176,7 +176,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       return <div className="relative w-full h-full flex items-center justify-center p-0.5 text-destructive">!</div>;
     }
     
-    const formattedDayString = format(day, "yyyy-MM-dd"); // Corrected format
+    const formattedDayString = format(day, "yyyy-MM-dd");
     const adjustment = priceAdjustments[formattedDayString];
     const isPast = isBefore(day, today);
     
@@ -223,8 +223,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       <CardHeader>
         {/* Title is now in parent page */}
         <CardDescription>
-          Select a date range, enter a price adjustment (e.g., 20 for +$20, -15 for -$15), and apply. 
-          The base price for this accommodation is ${basePricePerNight}/night.
+          Select a date range, enter a price adjustment (e.g., 20 for +$20, -15 for -$15), and apply.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-6">
