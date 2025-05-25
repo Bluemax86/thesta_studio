@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, setDoc, updateDoc, FieldValue, deleteField } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { PriceOverrideData } from '@/lib/types';
 import { 
@@ -20,10 +20,11 @@ import {
   subMonths, 
   isBefore, 
   startOfToday, 
-  isValid, // Ensure isValid is imported
-  eachDayOfInterval
+  isValid,
+  eachDayOfInterval,
+  isSameDay
 } from 'date-fns';
-import type { DateRange } from "react-day-picker";
+import type { DateRange, DayContentProps } from "react-day-picker"; // Added DayContentProps
 import { Loader2, ChevronLeft, ChevronRight, DollarSign, Tag } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -49,7 +50,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     setIsLoading(true);
     
     const year = getYear(monthToFetch);
-    const month = getMonth(monthToFetch) + 1; // 1-12
+    const month = getMonth(monthToFetch) + 1; 
     const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
     
     const newAdjustments: Record<string, number> = {};
@@ -157,47 +158,56 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     }
   };
   
-  const isSameDayPredicate = (date1: Date, date2: Date | undefined): boolean => {
-    if (!date2) return false;
-    return date1.getFullYear() === date2.getFullYear() &&
-           date1.getMonth() === date2.getMonth() &&
-           date1.getDate() === date2.getDate();
+  const dayIsSelected = (day: Date): boolean => {
+    if (!selectedRange?.from) return false;
+    if (selectedRange.to) {
+      return day >= selectedRange.from && day <= selectedRange.to;
+    }
+    return isSameDay(day, selectedRange.from);
   };
 
-  const dayContent = (day: Date) => {
+  const dayContent = (props: DayContentProps) => {
+    const { date: day, activeModifiers, displayMonth } = props; // Use props.date as day
+
     if (!isValid(day)) {
       console.warn("Invalid date passed to dayContent in PriceOverrideCalendar:", day);
       return <div className="relative w-full h-full flex items-center justify-center p-0.5 text-destructive">!</div>;
     }
-    const formattedDay = format(day, "yyyy-MM-DD");
-    const adjustment = priceAdjustments[formattedDay];
-    const isSelected = selectedRange?.from && (
-      isSameDayPredicate(day, selectedRange.from) ||
-      (selectedRange.to && day > selectedRange.from && day < selectedRange.to) ||
-      isSameDayPredicate(day, selectedRange.to)
-    );
     
-    let bgColorClass = "";
+    const formattedDayString = format(day, "yyyy-MM-DD");
+    const adjustment = priceAdjustments[formattedDayString];
+    const isPast = isBefore(day, today);
+    
+    let dayStatusStyle = "";
+    let textStyle = "";
+
     if (adjustment !== undefined) {
-        bgColorClass = adjustment > 0 ? "bg-green-200/70 dark:bg-green-700/70" : "bg-red-200/70 dark:bg-red-700/70";
+      dayStatusStyle = adjustment > 0 ? "bg-green-200/70 dark:bg-green-700/70" : "bg-red-200/70 dark:bg-red-700/70";
+      textStyle = adjustment > 0 ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300";
     }
-    if (isSelected) {
-        // More specific selected styling: blue if no adjustment, green/red tint if there IS an adjustment
-        if (adjustment === undefined) {
-            bgColorClass = "bg-blue-200/70 dark:bg-blue-700/70";
-        } else {
-            bgColorClass = adjustment > 0 ? "bg-green-300/80 dark:bg-green-600/80" : "bg-red-300/80 dark:bg-red-600/80";
-        }
+
+    if (dayIsSelected(day)) {
+      dayStatusStyle = adjustment === undefined 
+        ? "bg-primary/20" 
+        : (adjustment > 0 ? "bg-green-300/80 dark:bg-green-600/80" : "bg-red-300/80 dark:bg-red-600/80");
+      if (adjustment !== undefined) {
+        textStyle = adjustment > 0 ? "text-green-800 dark:text-green-200" : "text-red-800 dark:text-red-200";
+      }
     }
     
     return (
-      <div className={cn("relative w-full h-full flex flex-col items-center justify-center p-0.5", isBefore(day, today) && "opacity-60")}>
-        <span className={cn("absolute inset-0 opacity-70 z-0", bgColorClass, isSelected && "ring-1 ring-primary ring-inset")}></span>
-        <span className="relative z-10 text-xs">{format(day, "d")}</span>
+      <div className={cn(
+        "relative w-full h-full flex flex-col items-center justify-center p-0.5 rounded-sm", 
+        isPast && "opacity-60 cursor-not-allowed",
+        dayStatusStyle,
+        dayIsSelected(day) && "ring-1 ring-primary ring-inset"
+        )}
+      >
+        <span className={cn("relative z-10 text-xs", textStyle)}>{format(day, "d")}</span>
         {adjustment !== undefined && (
             <span className={cn(
                 "relative z-10 text-[0.6rem] leading-tight font-medium",
-                adjustment > 0 ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"
+                textStyle
             )}>
                 {adjustment > 0 ? `+${adjustment}` : adjustment}
             </span>
@@ -209,7 +219,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
   return (
     <Card className="shadow-lg">
       <CardHeader>
-        <CardTitle className="text-xl">Set Price Adjustments</CardTitle>
+        {/* Title is now in parent page */}
         <CardDescription>
           Select a date range, enter a price adjustment (e.g., 20 for +$20, -15 for -$15), and apply. 
           The base price for this accommodation is ${basePricePerNight}/night.
@@ -228,7 +238,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
           </Button>
         </div>
 
-        {isLoading && !Object.keys(priceAdjustments).length && ( // Show loader only if no adjustments are loaded yet
+        {isLoading && !Object.keys(priceAdjustments).length && ( 
           <div className="flex items-center justify-center py-10 h-full w-full">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="ml-3 text-muted-foreground">Loading pricing rules...</p>
