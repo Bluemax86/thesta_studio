@@ -20,7 +20,7 @@ import {
   subMonths, 
   isBefore, 
   startOfToday, 
-  isValid,
+  isValid, // Ensure isValid is imported
   eachDayOfInterval
 } from 'date-fns';
 import type { DateRange } from "react-day-picker";
@@ -144,7 +144,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
           }
         }
       }
-      const actionText = remove ? "removed" : `set to ${adjustmentAmount > 0 ? '+' : ''}${adjustmentAmount}`;
+      const actionText = remove ? "removed" : `set to ${adjustmentAmount >= 0 ? '+' : ''}${adjustmentAmount}`;
       toast({ title: "Success", description: `Price adjustments for selected dates have been ${actionText}.` });
       setSelectedRange(undefined);
       setAdjustmentInput("");
@@ -156,20 +156,38 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       setIsLoading(false);
     }
   };
+  
+  const isSameDayPredicate = (date1: Date, date2: Date | undefined): boolean => {
+    if (!date2) return false;
+    return date1.getFullYear() === date2.getFullYear() &&
+           date1.getMonth() === date2.getMonth() &&
+           date1.getDate() === date2.getDate();
+  };
 
   const dayContent = (day: Date) => {
+    if (!isValid(day)) {
+      console.warn("Invalid date passed to dayContent in PriceOverrideCalendar:", day);
+      return <div className="relative w-full h-full flex items-center justify-center p-0.5 text-destructive">!</div>;
+    }
     const formattedDay = format(day, "yyyy-MM-DD");
     const adjustment = priceAdjustments[formattedDay];
-    const isSelected = selectedRange?.from && selectedRange?.to 
-        ? day >= selectedRange.from && day <= selectedRange.to
-        : selectedRange?.from && isSameDay(day, selectedRange.from);
-
+    const isSelected = selectedRange?.from && (
+      isSameDayPredicate(day, selectedRange.from) ||
+      (selectedRange.to && day > selectedRange.from && day < selectedRange.to) ||
+      isSameDayPredicate(day, selectedRange.to)
+    );
+    
     let bgColorClass = "";
     if (adjustment !== undefined) {
         bgColorClass = adjustment > 0 ? "bg-green-200/70 dark:bg-green-700/70" : "bg-red-200/70 dark:bg-red-700/70";
     }
     if (isSelected) {
-        bgColorClass = "bg-blue-200/70 dark:bg-blue-700/70";
+        // More specific selected styling: blue if no adjustment, green/red tint if there IS an adjustment
+        if (adjustment === undefined) {
+            bgColorClass = "bg-blue-200/70 dark:bg-blue-700/70";
+        } else {
+            bgColorClass = adjustment > 0 ? "bg-green-300/80 dark:bg-green-600/80" : "bg-red-300/80 dark:bg-red-600/80";
+        }
     }
     
     return (
@@ -186,12 +204,6 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
         )}
       </div>
     );
-  };
-  
-  const isSameDay = (date1: Date, date2: Date) => {
-    return date1.getFullYear() === date2.getFullYear() &&
-           date1.getMonth() === date2.getMonth() &&
-           date1.getDate() === date2.getDate();
   };
 
   return (
@@ -216,25 +228,25 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
           </Button>
         </div>
 
-        {isLoading && (
+        {isLoading && !Object.keys(priceAdjustments).length && ( // Show loader only if no adjustments are loaded yet
           <div className="flex items-center justify-center py-10 h-full w-full">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="ml-3 text-muted-foreground">Loading pricing rules...</p>
           </div>
         )}
-        {!isLoading && (
-          <Calendar
-            month={currentDisplayMonth}
-            onMonthChange={setCurrentDisplayMonth}
-            mode="range"
-            selected={selectedRange}
-            onSelect={setSelectedRange}
-            disabled={(date) => isBefore(date, today)}
-            components={{ DayContent: dayContent }}
-            numberOfMonths={1}
-            className="rounded-md border shadow-md p-4"
-          />
-        )}
+        
+        <Calendar
+          month={currentDisplayMonth}
+          onMonthChange={setCurrentDisplayMonth}
+          mode="range"
+          selected={selectedRange}
+          onSelect={setSelectedRange}
+          disabled={(date) => isBefore(date, today)}
+          components={{ DayContent: dayContent }}
+          numberOfMonths={1}
+          className="rounded-md border shadow-md p-4"
+        />
+        
 
         <div className="w-full max-w-md space-y-4 mt-4">
             <div className="grid grid-cols-2 gap-4">
@@ -276,7 +288,7 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
            <div className="flex gap-4">
             <Button 
                 onClick={() => handlePriceOperation(false)} 
-                disabled={isLoading || !selectedRange?.from || adjustmentInput === ""}
+                disabled={isLoading || !selectedRange?.from || adjustmentInput.trim() === ""}
                 className="w-full bg-primary hover:bg-primary/90 flex items-center"
             >
                 {isLoading ? <Loader2 className="animate-spin mr-2"/> : <Tag className="mr-2 h-4 w-4" />}
@@ -297,4 +309,3 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     </Card>
   );
 }
-
