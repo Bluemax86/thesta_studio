@@ -11,6 +11,7 @@ import type { AvailabilityData } from '@/lib/types';
 import { format, parse, getDaysInMonth, getYear, getMonth, setDate, startOfMonth, addMonths, subMonths, isSameDay, isBefore, startOfToday, isValid } from 'date-fns';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils'; // Added missing import
 
 interface AvailabilityCalendarProps {
   accommodationId: string;
@@ -57,9 +58,11 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
   };
 
   useEffect(() => {
-    fetchAvailability(year, month);
+    if (accommodationId && ownerId) {
+      fetchAvailability(year, month);
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accommodationId, year, month]); // fetch when month/year changes
+  }, [accommodationId, ownerId, year, month]); // fetch when month/year changes
 
   const handleDayClick = (day: Date | undefined) => {
     if (!day) return;
@@ -73,6 +76,10 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
     if (selectedDays.length === 0) {
       toast({ title: "No days selected", description: "Please select days on the calendar to update.", variant: "default" });
       return;
+    }
+    if (!ownerId) {
+        toast({ title: "Error", description: "Owner ID is missing. Cannot save availability.", variant: "destructive" });
+        return;
     }
     setIsLoading(true);
 
@@ -147,9 +154,11 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 p-4 border rounded-lg bg-muted/30">
-        <div className="flex items-center gap-2">
+    <div className="flex flex-col md:flex-row gap-6">
+      {/* Left Column: Controls */}
+      <div className="md:w-1/3 space-y-4 p-4 border rounded-lg bg-muted/30 shadow">
+        <h3 className="text-lg font-semibold">Calendar Setup</h3>
+        <div className="flex items-center justify-between gap-2">
           <Button variant="outline" size="icon" onClick={() => setCurrentMonthDate(subMonths(currentMonthDate, 1))} disabled={isLoading}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -160,9 +169,12 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
-        <div className="flex items-center gap-2">
+        <div>
+          <label htmlFor="status-select" className="block text-sm font-medium text-gray-700 mb-1">
+            Set status for selected days:
+          </label>
           <Select value={editMode} onValueChange={(value) => setEditMode(value as DayStatus)} disabled={isLoading}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger id="status-select" className="w-full">
               <SelectValue placeholder="Set status to..." />
             </SelectTrigger>
             <SelectContent>
@@ -172,53 +184,60 @@ export function AvailabilityCalendar({ accommodationId, ownerId }: AvailabilityC
               <SelectItem value="unavailable">Unavailable (Clear Status)</SelectItem>
             </SelectContent>
           </Select>
-          <Button onClick={applyStatusToSelected} disabled={isLoading || selectedDays.length === 0}>
-            {isLoading ? <Loader2 className="animate-spin mr-2"/> : null}
-            Apply to Selected ({selectedDays.length})
-          </Button>
+        </div>
+        <Button onClick={applyStatusToSelected} disabled={isLoading || selectedDays.length === 0} className="w-full">
+          {isLoading ? <Loader2 className="animate-spin mr-2"/> : null}
+          Apply to Selected ({selectedDays.length})
+        </Button>
+        <div className="text-xs text-muted-foreground mt-4 space-y-1 pt-4 border-t">
+            <p><strong>How to use:</strong></p>
+            <p>1. Click on days in the calendar to select/deselect them.</p>
+            <p>2. Choose the desired status from the dropdown.</p>
+            <p>3. Click "Apply to Selected" to update.</p>
+            <p>4. "Unavailable" clears any existing status.</p>
+            <p>Note: Days without an explicit status are considered unavailable.</p>
         </div>
       </div>
 
-      {isLoading && currentMonthDate && (
-         <div className="flex items-center justify-center py-10">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="ml-3 text-muted-foreground">Loading availability...</p>
-        </div>
-      )}
-      {!isLoading && currentMonthDate && (
-        <Calendar
-          month={currentMonthDate}
-          onMonthChange={setCurrentMonthDate}
-          mode="multiple"
-          min={0} // Allow selecting multiple disconnected days
-          selected={selectedDays}
-          onSelect={(days) => setSelectedDays(days || [])}
-          numberOfMonths={1}
-          components={{
-            DayContent: ({ date, activeModifiers, displayMonth }) => {
-                if (getMonth(date) !== getMonth(displayMonth)) return <></>; // Render empty for outside days
-                return dayContent(date);
-            }
-          }}
-          className="rounded-md border shadow-md"
-          classNames={{
-            day_selected: "", // Disable default selection styling
-            day_outside: "text-muted-foreground opacity-50 invisible", // Hide and make non-interactive
-            // cell: "p-0", // Removed padding for custom content to fill
-            // day: "h-12 w-full rounded-none", // Day takes full cell height
-          }}
-        />
-      )}
-       <div className="text-xs text-muted-foreground mt-4 space-y-1">
-        <p><strong>How to use:</strong></p>
-        <p>1. Click on days in the calendar to select/deselect them.</p>
-        <p>2. Choose the desired status (e.g., "Available", "Booked") from the dropdown.</p>
-        <p>3. Click "Apply to Selected" to update the availability for those days.</p>
-        <p>4. "Unavailable" will clear any existing status for the selected days (making them unbookable by default).</p>
-        <p>Note: Days without an explicit status are considered unavailable.</p>
+      {/* Right Column: Calendar Display */}
+      <div className="md:w-2/3">
+        {isLoading && (
+          <div className="flex items-center justify-center py-10 h-full">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="ml-3 text-muted-foreground">Loading availability...</p>
+          </div>
+        )}
+        {!isLoading && (
+          <Calendar
+            month={currentMonthDate}
+            onMonthChange={setCurrentMonthDate}
+            mode="multiple"
+            min={0} // Allow selecting multiple disconnected days
+            selected={selectedDays}
+            onSelect={(days) => setSelectedDays(days || [])}
+            numberOfMonths={1}
+            components={{
+              DayContent: ({ date, activeModifiers, displayMonth }) => {
+                  // Ensure date is not null or undefined
+                  if (!date) return <></>;
+                  if (getMonth(date) !== getMonth(displayMonth)) return <></>; // Render empty for outside days
+                  return dayContent(date);
+              }
+            }}
+            className="rounded-md border shadow-md p-0" // Added p-0 as custom content handles padding
+            classNames={{
+              day_selected: "", // Disable default selection styling handled by dayContent
+              day_outside: "text-muted-foreground opacity-50 invisible", 
+              cell: "p-0 aspect-square", // Ensure cells are square and have no padding
+              day: "h-full w-full rounded-none", // Day takes full cell height/width
+              caption_label: "text-lg",
+              head_cell: "text-muted-foreground rounded-md w-full pb-1 text-[0.8rem]", // Full width for head cells
+              row: "flex w-full mt-1.5", // Consistent row spacing
+              table: "w-full border-collapse space-y-1.5", // Consistent table spacing
+            }}
+          />
+        )}
       </div>
     </div>
   );
 }
-
-    
