@@ -36,13 +36,12 @@ export default function ManageAccommodationPage() {
 
   // Effect for auth state
   useEffect(() => {
-    setIsLoading(true); // Initial loading state for auth check
+    setIsLoading(true); 
     console.log("[ManageAccommodationPage] Auth effect: Subscribing to onAuthStateChanged.");
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
         console.log(`[ManageAccommodationPage] Auth effect: User found (UID: ${user.uid}). Setting currentUser.`);
         setCurrentUser(user);
-        // isLoading remains true, profile fetching will happen next.
       } else {
         console.log("[ManageAccommodationPage] Auth effect: No user found. Redirecting to /.");
         setCurrentUser(null);
@@ -50,7 +49,7 @@ export default function ManageAccommodationPage() {
         setAccommodation(null);
         toast({ title: "Authentication Required", description: "Please log in to manage accommodations.", variant: "destructive" });
         router.push('/');
-        setIsLoading(false); // No user, loading sequence for this page is over.
+        setIsLoading(false); 
       }
     });
     return () => {
@@ -62,16 +61,16 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      if (isLoading && !auth.currentUser) {
-          console.log("[ManageAccommodationPage] Profile effect: No currentUser, auth.currentUser also null. Setting isLoading false from profile effect pre-check.");
-          setIsLoading(false);
-      }
+      // If still loading and no current user yet (but auth might be pending), don't prematurely stop loading.
+      // If auth explicitly determined no user (handled by first effect), isLoading would already be false.
       return;
     }
     
-    console.log(`[ManageAccommodationPage] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile.`);
-    setIsLoading(true); 
+    // Only set isLoading true here if we are genuinely starting profile fetch.
+    // It might already be true from the auth effect.
+    if (!userProfile && !isLoading) setIsLoading(true); 
     setError(null);
+    console.log(`[ManageAccommodationPage] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile.`);
 
     const fetchUserProfile = async () => {
       try {
@@ -87,7 +86,7 @@ export default function ManageAccommodationPage() {
             router.push('/');
             setIsLoading(false); 
           }
-          // If user is admin, isLoading remains true for accommodation fetching or is set false by that effect.
+          // If user is admin, isLoading remains true for accommodation fetching or is set false by that effect's finally block.
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
@@ -103,27 +102,26 @@ export default function ManageAccommodationPage() {
         router.push('/');
         setIsLoading(false); 
       }
+      // Don't set isLoading false here; let the accommodation fetching effect handle the final isLoading state.
     };
     fetchUserProfile();
-  }, [currentUser, router, toast]); 
+  }, [currentUser, router, toast]); // Removed isLoading, userProfile from deps
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      if (isLoading && ((userProfile && userProfile.role !== 'admin') || (!userProfile && currentUser) || !currentUser) ) {
-        console.log("[ManageAccommodationPage] Accommodation effect: Prerequisites not met. Setting isLoading false unless already handled.");
-        // If profile loaded but not admin, or no profile yet, or no user, and still loading, set false.
-        // Profile effect should already handle isLoading=false on its error/redirect paths.
-        // Auth effect handles isLoading=false if no user.
-        // This is a fallback to ensure isLoading becomes false if prior effects didn't cover it.
-        if (isLoading) setIsLoading(false); 
+      // If prerequisites are not met, and we are still in a loading state from previous effects,
+      // ensure we eventually stop loading if this path is terminal for data loading.
+      if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser)) {
+         console.log("[ManageAccommodationPage] Accommodation effect: Prerequisites not met. Setting isLoading false.");
+         setIsLoading(false);
       }
       return;
     }
     
     console.log(`[ManageAccommodationPage] Accommodation effect: Fetching accommodation (ID: ${id}) for admin (UID: ${currentUser.uid}).`);
-    if (!isLoading) setIsLoading(true); // If not already loading from previous effects, set it now.
+    if (!isLoading) setIsLoading(true); 
     setError(null); 
 
     const accommodationDocRef = doc(db, 'accommodations', id);
@@ -135,31 +133,29 @@ export default function ManageAccommodationPage() {
           toast({ title: "Access Denied", description: "You can only manage your own accommodations.", variant: "destructive" });
           setAccommodation(null);
           router.push('/admin/dashboard');
-          setIsLoading(false); 
-          return;
+        } else {
+            const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
+            ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
+            : [];
+            
+            console.log(`[ManageAccommodationPage] Accommodation effect: Accommodation data received for ID: ${docSnap.id}`);
+            setAccommodation({
+            id: docSnap.id,
+            ownerId: data.ownerId,
+            name: data.name,
+            type: data.type,
+            location: data.location,
+            pricePerNight: data.pricePerNight,
+            maxGuests: data.maxGuests,
+            description: data.description, // Ensure this is the long one
+            thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
+            images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
+            amenities: mapStoredAmenities(amenitiesFromDb),
+            rating: data.rating || 0,
+            reviewsCount: data.reviewsCount || 0,
+            });
+            setError(null);
         }
-
-        const amenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
-          ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
-          : [];
-        
-        console.log(`[ManageAccommodationPage] Accommodation effect: Accommodation data received for ID: ${docSnap.id}`);
-        setAccommodation({
-          id: docSnap.id,
-          ownerId: data.ownerId,
-          name: data.name,
-          type: data.type,
-          location: data.location,
-          pricePerNight: data.pricePerNight,
-          maxGuests: data.maxGuests,
-          description: data.description,
-          thumbnailImage: data.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder',
-          images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?data-ai-hint=placeholder view'],
-          amenities: mapStoredAmenities(amenitiesFromDb),
-          rating: data.rating || 0,
-          reviewsCount: data.reviewsCount || 0,
-        });
-        setError(null);
       } else {
         setError("Accommodation not found.");
         toast({ title: "Not Found", description: "The requested accommodation could not be found.", variant: "destructive" });
@@ -247,62 +243,58 @@ export default function ManageAccommodationPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="mb-6 flex justify-between items-center">
-          <Button variant="outline" asChild>
-            <Link href="/admin/dashboard">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Dashboard
+        <div className="mb-6 flex items-center">
+          <Button variant="outline" size="icon" asChild className="mr-6">
+            <Link href="/admin/dashboard" aria-label="Back to Dashboard">
+              <ArrowLeft className="h-5 w-5" />
             </Link>
           </Button>
-          {/* The h1 title that was here has been removed */}
-        </div>
-        
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex mb-6">
-            <TabsTrigger value="details">Manage Details</TabsTrigger>
-            <TabsTrigger value="availability">Availability</TabsTrigger>
-            <TabsTrigger value="analytics">Analytics</TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="details">
-            <Card className="shadow-lg">
-              <CardHeader>
-                <CardTitle className="text-xl">{pageTitle}</CardTitle>
-                {/* CardDescription removed as per previous request */}
-              </CardHeader>
-              <CardContent>
-                <EditAccommodationForm 
-                  accommodation={accommodation} 
-                  onAccommodationUpdated={handleAccommodationUpdated}
-                />
-              </CardContent>
-            </Card>
-          </TabsContent>
-          
-          <TabsContent value="availability">
-             <Card className="shadow-lg">
-              <CardHeader>
-                <CardTitle className="text-xl">Manage Availability</CardTitle>
-                <CardDescription>Set available dates, block off periods, or manage pricing for {accommodation.name}.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {accommodation && <AvailabilityCalendar accommodationId={accommodation.id} ownerId={accommodation.ownerId} />}
-              </CardContent>
-            </Card>
-          </TabsContent>
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex">
+              <TabsTrigger value="details">Manage Details</TabsTrigger>
+              <TabsTrigger value="availability">Availability</TabsTrigger>
+              <TabsTrigger value="analytics">Analytics</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="details" className="mt-6">
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-xl">{pageTitle}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <EditAccommodationForm 
+                    accommodation={accommodation} 
+                    onAccommodationUpdated={handleAccommodationUpdated}
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
+            
+            <TabsContent value="availability" className="mt-6">
+               <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-xl">Manage Availability</CardTitle>
+                  <CardDescription>Set available dates, block off periods, or manage pricing for {accommodation.name}.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {accommodation && <AvailabilityCalendar accommodationId={accommodation.id} ownerId={accommodation.ownerId} />}
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-          <TabsContent value="analytics">
-            <Card className="shadow-lg">
-              <CardHeader>
-                <CardTitle className="text-xl">View Analytics</CardTitle>
-                <CardDescription>Review performance data and insights for {accommodation.name}.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AccommodationAnalytics accommodationId={accommodation.id} />
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="analytics" className="mt-6">
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-xl">View Analytics</CardTitle>
+                  <CardDescription>Review performance data and insights for {accommodation.name}.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <AccommodationAnalytics accommodationId={accommodation.id} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </div>
       </main>
     </div>
   );
