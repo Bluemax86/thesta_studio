@@ -56,18 +56,18 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      // If auth effect already set isLoading to false (no user), this effect won't run.
       // If auth effect found a user, isLoading is true, and this effect will proceed.
-      return;
+      // If auth effect already set isLoading to false (no user), this means we've already decided to redirect, so exit.
+      if (!isLoading) return; 
     }
     
-    // Ensure isLoading is true if we are about to fetch profile
+    // Ensure isLoading is true if we are about to fetch profile, unless we are already redirecting.
     if (!isLoading) setIsLoading(true);
     setError(null);
 
     const fetchUserProfile = async () => {
       try {
-        const profileDocRef = doc(db, 'profiles', currentUser.uid);
+        const profileDocRef = doc(db, 'profiles', currentUser!.uid); // currentUser is checked above
         const profileDocSnap = await getDoc(profileDocRef);
         if (profileDocSnap.exists()) {
           const profileData = profileDocSnap.data() as UserProfile;
@@ -93,14 +93,21 @@ export default function ManageAccommodationPage() {
         setIsLoading(false);
       }
     };
-    fetchUserProfile();
+
+    if (currentUser) {
+        fetchUserProfile();
+    }
+    // This effect depends only on currentUser. 
+    // isLoading is managed internally or by subsequent effects.
   }, [currentUser, router, toast]);
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser)) {
+      // If we are already in an error state or missing prerequisites, and not loading, don't start loading.
+      // If loading was true from previous step, it will be set false if criteria not met.
+      if (isLoading && ((userProfile && userProfile.role !== 'admin') || !currentUser || !id )) {
          setIsLoading(false);
       }
       return;
@@ -231,7 +238,7 @@ export default function ManageAccommodationPage() {
               <ArrowLeft className="h-5 w-5" />
             </Link>
           </Button>
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-grow">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-grow min-w-0"> {/* Added min-w-0 here */}
             <TabsList className="grid w-full grid-cols-3 md:w-auto md:inline-flex">
               <TabsTrigger value="details">Manage Details</TabsTrigger>
               <TabsTrigger value="availability">Availability</TabsTrigger>
@@ -256,7 +263,6 @@ export default function ManageAccommodationPage() {
                <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="text-xl">Manage Availability</CardTitle>
-                  {/* Removed CardDescription for brevity, can be re-added if needed */}
                 </CardHeader>
                 <CardContent>
                   {accommodation && <AvailabilityCalendar accommodationId={accommodation.id} ownerId={accommodation.ownerId} />}
@@ -268,7 +274,6 @@ export default function ManageAccommodationPage() {
               <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="text-xl">View Analytics</CardTitle>
-                  {/* Removed CardDescription for brevity */}
                 </CardHeader>
                 <CardContent>
                   <AccommodationAnalytics accommodationId={accommodation.id} />
