@@ -7,10 +7,11 @@ import { Calendar } from '@/components/ui/calendar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { doc, getDoc, setDoc, updateDoc, deleteField, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import type { PriceOverrideData } from '@/lib/types';
+import type { PriceOverrideData, PriceAdjustment, PriceAdjustmentType } from '@/lib/types';
 import { 
   format, 
   parse, 
@@ -25,7 +26,7 @@ import {
   eachDayOfInterval,
   isSameDay
 } from 'date-fns';
-import { Loader2, ChevronLeft, ChevronRight, DollarSign, Tag } from 'lucide-react';
+import { Loader2, ChevronLeft, ChevronRight, DollarSign, Percent, Tag } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -41,8 +42,9 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
 
   const [currentDisplayMonth, setCurrentDisplayMonth] = useState<Date>(startOfMonth(today));
   const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(undefined);
-  const [priceAdjustments, setPriceAdjustments] = useState<Record<string, number>>({}); // Stores "yyyy-MM-dd": adjustmentAmount
+  const [priceAdjustments, setPriceAdjustments] = useState<Record<string, PriceAdjustment>>({}); // Stores "yyyy-MM-dd": PriceAdjustment object
   const [adjustmentInput, setAdjustmentInput] = useState<string>("");
+  const [adjustmentType, setAdjustmentType] = useState<PriceAdjustmentType>("fixed");
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchPriceOverrides = useCallback(async (monthToFetch: Date) => {
@@ -53,17 +55,17 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     const month = getMonth(monthToFetch) + 1; 
     const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
     
-    const newAdjustments: Record<string, number> = {};
+    const newAdjustments: Record<string, PriceAdjustment> = {};
 
     try {
       const docSnap = await getDoc(doc(db, 'priceOverrides', docId));
       if (docSnap.exists()) {
         const data = docSnap.data() as PriceOverrideData;
         if (data.priceAdjustments) {
-          Object.entries(data.priceAdjustments).forEach(([dayOfMonth, adjustment]) => {
+          Object.entries(data.priceAdjustments).forEach(([dayOfMonth, adjustmentObj]) => {
             const fullDateStr = `${data.year}-${String(data.month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
             if (isValid(parse(fullDateStr, 'yyyy-MM-dd', new Date()))) {
-              newAdjustments[fullDateStr] = adjustment;
+              newAdjustments[fullDateStr] = adjustmentObj;
             }
           });
         }
@@ -86,8 +88,8 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       toast({ title: "No date range selected", description: "Please select a start and end date.", variant: "default" });
       return;
     }
-    const adjustmentAmount = parseInt(adjustmentInput, 10);
-    if (!remove && isNaN(adjustmentAmount)) {
+    const adjustmentValue = parseFloat(adjustmentInput); // Use parseFloat for percentages too
+    if (!remove && (isNaN(adjustmentValue) || adjustmentInput.trim() === "")) {
         toast({ title: "Invalid Amount", description: "Please enter a valid number for the price adjustment.", variant: "destructive" });
         return;
     }
@@ -115,7 +117,10 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
       if (remove) {
         updatesByMonthDoc[monthDocId].adjustmentsToApply[`priceAdjustments.${dStr}`] = deleteField();
       } else {
-        updatesByMonthDoc[monthDocId].adjustmentsToApply[`priceAdjustments.${dStr}`] = adjustmentAmount;
+        updatesByMonthDoc[monthDocId].adjustmentsToApply[`priceAdjustments.${dStr}`] = {
+          type: adjustmentType,
+          value: adjustmentValue,
+        };
       }
     });
 
@@ -128,11 +133,11 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
         if (docSnap.exists()) {
           batch.update(priceOverrideDocRef, adjustmentsToApply);
         } else if (!remove) { 
-          const adjustmentsToSet: Record<string, number> = {};
+          const adjustmentsToSet: Record<string, PriceAdjustment> = {};
           Object.entries(adjustmentsToApply).forEach(([path, value]) => {
             const dayKey = path.split('.')[1];
             if (value !== deleteField()) {
-                 adjustmentsToSet[dayKey] = value as number;
+                 adjustmentsToSet[dayKey] = value as PriceAdjustment;
             }
           });
           if (Object.keys(adjustmentsToSet).length > 0) {
@@ -147,10 +152,11 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
         }
       }
       await batch.commit();
-      const actionText = remove ? "removed" : `set to ${adjustmentAmount >= 0 ? '+' : ''}${adjustmentAmount}`;
+      const actionText = remove ? "removed" : `set with type '${adjustmentType}' and value '${adjustmentValue}'`;
       toast({ title: "Success", description: `Price adjustments for selected dates have been ${actionText}.` });
       setSelectedRange(undefined);
       setAdjustmentInput("");
+      // setAdjustmentType("fixed"); // Optionally reset type
       await fetchPriceOverrides(currentDisplayMonth);
     } catch (error) {
       console.error("Error updating price overrides:", error);
@@ -182,36 +188,47 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
     
     let dayStatusStyle = "";
     let textStyle = "";
+    let adjustmentText = "";
 
-    if (adjustment !== undefined) {
-      dayStatusStyle = adjustment > 0 ? "bg-green-200/70 dark:bg-green-700/70" : "bg-red-200/70 dark:bg-red-700/70";
-      textStyle = adjustment > 0 ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300";
+    if (adjustment) {
+      if (adjustment.type === "fixed") {
+        adjustmentText = adjustment.value > 0 ? `+$${adjustment.value}` : `-$${Math.abs(adjustment.value)}`;
+        dayStatusStyle = adjustment.value > 0 ? "bg-green-200/70 dark:bg-green-700/70" : "bg-red-200/70 dark:bg-red-700/70";
+        textStyle = adjustment.value > 0 ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300";
+      } else if (adjustment.type === "percentage") {
+        adjustmentText = `${adjustment.value > 0 ? '+' : ''}${adjustment.value}%`;
+        dayStatusStyle = adjustment.value > 0 ? "bg-blue-200/70 dark:bg-blue-700/70" : "bg-orange-200/70 dark:bg-orange-700/70";
+        textStyle = adjustment.value > 0 ? "text-blue-700 dark:text-blue-300" : "text-orange-700 dark:text-orange-300";
+      }
     }
 
     if (dayIsSelected(day)) {
-      dayStatusStyle = adjustment === undefined 
-        ? "bg-primary/20" 
-        : (adjustment > 0 ? "bg-green-300/80 dark:bg-green-600/80" : "bg-red-300/80 dark:bg-red-600/80");
-      if (adjustment !== undefined) {
-        textStyle = adjustment > 0 ? "text-green-800 dark:text-green-200" : "text-red-800 dark:text-red-200";
+      if (!adjustment) {
+        dayStatusStyle = "bg-primary/20";
+      } else if (adjustment.type === "fixed") {
+        dayStatusStyle = adjustment.value > 0 ? "bg-green-300/80 dark:bg-green-600/80" : "bg-red-300/80 dark:bg-red-600/80";
+        textStyle = adjustment.value > 0 ? "text-green-800 dark:text-green-200" : "text-red-800 dark:text-red-200";
+      } else if (adjustment.type === "percentage") {
+        dayStatusStyle = adjustment.value > 0 ? "bg-blue-300/80 dark:bg-blue-600/80" : "bg-orange-300/80 dark:bg-orange-600/80";
+        textStyle = adjustment.value > 0 ? "text-blue-800 dark:text-blue-200" : "text-orange-800 dark:text-orange-200";
       }
     }
     
     return (
       <div className={cn(
-        "relative w-full h-full flex flex-col items-center justify-center p-0.5 rounded-sm", 
+        "relative w-full h-full flex flex-col items-center justify-center p-0.5 rounded-sm text-center", 
         isPast && "opacity-60 cursor-not-allowed",
         dayStatusStyle,
         dayIsSelected(day) && "ring-1 ring-primary ring-inset"
         )}
       >
         <span className={cn("relative z-10 text-xs", textStyle)}>{format(day, "d")}</span>
-        {adjustment !== undefined && (
+        {adjustmentText && (
             <span className={cn(
                 "relative z-10 text-[0.6rem] leading-tight font-medium",
                 textStyle
             )}>
-                {adjustment > 0 ? `+${adjustment}` : adjustment}
+                {adjustmentText}
             </span>
         )}
       </div>
@@ -221,9 +238,8 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
   return (
     <Card className="shadow-lg">
       <CardHeader>
-        {/* Title is now in parent page */}
         <CardDescription>
-          Select a date range, enter a price adjustment (e.g., 20 for +$20, -15 for -$15), and apply.
+          Select a date range, choose adjustment type, enter value, and apply.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-6">
@@ -258,7 +274,6 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
           className="rounded-md border shadow-md p-4"
         />
         
-
         <div className="w-full max-w-md space-y-4 mt-4">
             <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -280,21 +295,49 @@ export function PriceOverrideCalendar({ accommodationId, ownerId, basePricePerNi
                     />
                 </div>
             </div>
+
             <div>
-                <Label htmlFor="price-adjustment-amount" className="text-sm font-medium">Price Adjustment Amount ($)</Label>
+                <Label className="text-sm font-medium">Adjustment Type</Label>
+                <RadioGroup
+                    value={adjustmentType}
+                    onValueChange={(value) => setAdjustmentType(value as PriceAdjustmentType)}
+                    className="flex gap-4 mt-1"
+                    disabled={isLoading}
+                >
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="fixed" id="fixed-type" />
+                        <Label htmlFor="fixed-type" className="font-normal">Fixed Amount</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="percentage" id="percentage-type" />
+                        <Label htmlFor="percentage-type" className="font-normal">Percentage</Label>
+                    </div>
+                </RadioGroup>
+            </div>
+
+            <div>
+                <Label htmlFor="price-adjustment-value" className="text-sm font-medium">Price Adjustment</Label>
                 <div className="relative mt-1">
-                    <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    {adjustmentType === 'fixed' ? (
+                        <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    ) : (
+                        <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    )}
                     <Input 
-                        id="price-adjustment-amount"
+                        id="price-adjustment-value"
                         type="number"
-                        placeholder="e.g., 20 or -10"
+                        placeholder={adjustmentType === 'fixed' ? "e.g., 20 or -10" : "e.g., 10 or -5"}
                         value={adjustmentInput}
                         onChange={(e) => setAdjustmentInput(e.target.value)}
                         className="pl-9"
                         disabled={isLoading}
                     />
                 </div>
-                 <p className="text-xs text-muted-foreground mt-1">Enter a positive value to increase the price, negative to decrease.</p>
+                 <p className="text-xs text-muted-foreground mt-1">
+                    {adjustmentType === 'fixed' 
+                        ? "Enter a positive value to increase price, negative to decrease (e.g., 20 for +$20)."
+                        : "Enter a positive value to increase price, negative to decrease (e.g., 10 for +10%, -5 for -5%)."}
+                 </p>
             </div>
            <div className="flex gap-4">
             <Button 

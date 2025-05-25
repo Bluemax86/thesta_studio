@@ -36,13 +36,20 @@ export interface AvailabilityData {
   };
 }
 
+export type PriceAdjustmentType = "fixed" | "percentage";
+
+export interface PriceAdjustment {
+  type: PriceAdjustmentType;
+  value: number;
+}
+
 export interface PriceOverrideData {
   accommodationId: string;
   ownerId: string;
   year: number;
   month: number; // 1-12
   priceAdjustments: { // days of the month e.g. "01", "15", "31"
-    [day: string]: number; // adjustment amount e.g. 20, -10
+    [day: string]: PriceAdjustment; // Stores an object with type and value
   };
 }
 
@@ -53,4 +60,3 @@ export interface UserProfile {
   role: "customer" | "admin";
   createdAt: Timestamp;
 }
-
