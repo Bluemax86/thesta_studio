@@ -62,8 +62,6 @@ export default function ManageAccommodationPage() {
   // Effect for fetching user profile
   useEffect(() => {
     if (!currentUser) {
-      // This can happen if the auth effect hasn't run yet, or if auth determined no user.
-      // If isLoading is true and auth.currentUser is null, it means the first effect determined no user.
       if (isLoading && !auth.currentUser) {
           console.log("[ManageAccommodationPage] Profile effect: No currentUser, auth.currentUser also null. Setting isLoading false from profile effect pre-check.");
           setIsLoading(false);
@@ -71,10 +69,8 @@ export default function ManageAccommodationPage() {
       return;
     }
     
-    // If we reach here, currentUser exists. Start fetching profile.
-    // No need to check !isLoading here to set it true, just set it true as we begin.
     console.log(`[ManageAccommodationPage] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile.`);
-    setIsLoading(true); // Explicitly set loading before async operation for profile
+    setIsLoading(true); 
     setError(null);
 
     const fetchUserProfile = async () => {
@@ -84,20 +80,20 @@ export default function ManageAccommodationPage() {
         if (profileDocSnap.exists()) {
           const profileData = profileDocSnap.data() as UserProfile;
           console.log(`[ManageAccommodationPage] Profile effect: Profile found for UID ${currentUser.uid}, Role: ${profileData.role}`);
-          setUserProfile(profileData); // This will trigger the accommodation fetching effect if role is admin
+          setUserProfile(profileData);
           if (profileData.role !== 'admin') {
             setError("Access Denied: You do not have permission to view this page.");
             toast({ title: "Access Denied", description: "You must be an admin.", variant: "destructive" });
             router.push('/');
-            setIsLoading(false); // Terminal action for this effect
+            setIsLoading(false); 
           }
-          // If user is admin, isLoading remains true; accommodation fetching effect will handle setting it false.
+          // If user is admin, isLoading remains true for accommodation fetching or is set false by that effect.
         } else {
           setError("User profile not found.");
           toast({ title: "Profile Error", description: "User profile not found.", variant: "destructive" });
           console.warn(`[ManageAccommodationPage] Profile effect: User profile not found for UID ${currentUser.uid}. Redirecting.`);
           router.push('/');
-          setIsLoading(false); // Terminal action for this effect
+          setIsLoading(false);
         }
       } catch (err) {
         console.error('[ManageAccommodationPage] Profile effect: Error fetching user profile:', err);
@@ -105,32 +101,29 @@ export default function ManageAccommodationPage() {
         setError(fetchError);
         toast({ title: "Error", description: fetchError, variant: "destructive" });
         router.push('/');
-        setIsLoading(false); // Terminal action for this effect
+        setIsLoading(false); 
       }
     };
     fetchUserProfile();
-  }, [currentUser, router, toast]); // Removed isLoading and userProfile from dependencies
+  }, [currentUser, router, toast]); 
 
 
   // Effect for fetching accommodation data with real-time updates
   useEffect(() => {
     if (!id || !currentUser || !userProfile || userProfile.role !== 'admin') {
-      // If prerequisites aren't met.
-      // If isLoading is true, it means a previous step was expecting this one to complete.
-      // If this step can't proceed, ensure isLoading is false.
-      if (isLoading && userProfile && userProfile.role !== 'admin') { // Specifically if profile loaded but not admin
-        console.log("[ManageAccommodationPage] Accommodation effect: Prerequisites not met (not admin or missing ID/user). Setting isLoading false.");
-        setIsLoading(false);
-      } else if (isLoading && !userProfile && currentUser) {
-        // Profile is still loading or failed, but this effect was triggered somehow.
-        // The profile effect should handle setting isLoading false in its error/redirect paths.
-        // So we might not need to do anything here if profile is not loaded.
+      if (isLoading && ((userProfile && userProfile.role !== 'admin') || (!userProfile && currentUser) || !currentUser) ) {
+        console.log("[ManageAccommodationPage] Accommodation effect: Prerequisites not met. Setting isLoading false unless already handled.");
+        // If profile loaded but not admin, or no profile yet, or no user, and still loading, set false.
+        // Profile effect should already handle isLoading=false on its error/redirect paths.
+        // Auth effect handles isLoading=false if no user.
+        // This is a fallback to ensure isLoading becomes false if prior effects didn't cover it.
+        if (isLoading) setIsLoading(false); 
       }
       return;
     }
     
     console.log(`[ManageAccommodationPage] Accommodation effect: Fetching accommodation (ID: ${id}) for admin (UID: ${currentUser.uid}).`);
-    setIsLoading(true); // This effect is now responsible for loading.
+    if (!isLoading) setIsLoading(true); // If not already loading from previous effects, set it now.
     setError(null); 
 
     const accommodationDocRef = doc(db, 'accommodations', id);
@@ -173,21 +166,21 @@ export default function ManageAccommodationPage() {
         setAccommodation(null); 
         router.push('/admin/dashboard');
       }
-      setIsLoading(false); // Data processed or not found, loading is complete.
+      setIsLoading(false); 
     }, (err) => {
       console.error("[ManageAccommodationPage] Accommodation effect: Error fetching accommodation with onSnapshot:", err);
       const fetchError = err instanceof Error ? err.message : "Failed to load accommodation data.";
       setError(fetchError);
       toast({ title: "Error", description: fetchError, variant: "destructive" });
       setAccommodation(null); 
-      setIsLoading(false); // Error occurred, loading is complete.
+      setIsLoading(false); 
     });
 
     return () => {
       console.log("[ManageAccommodationPage] Accommodation effect: Unsubscribing from accommodation listener.");
       unsubscribeAccommodation();
     };
-  }, [id, currentUser, userProfile, router, toast]); // userProfile is a valid dependency. isLoading removed.
+  }, [id, currentUser, userProfile, router, toast]); 
 
 
   const handleAccommodationUpdated = () => {
@@ -228,7 +221,6 @@ export default function ManageAccommodationPage() {
   }
 
   if (!currentUser || !userProfile || userProfile.role !== 'admin' || !accommodation) {
-    // This state should ideally be covered by isLoading or error state, but as a fallback:
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -262,7 +254,7 @@ export default function ManageAccommodationPage() {
               Back to Dashboard
             </Link>
           </Button>
-          <h1 className="text-2xl font-semibold">{pageTitle}</h1>
+          {/* The h1 title that was here has been removed */}
         </div>
         
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -276,7 +268,7 @@ export default function ManageAccommodationPage() {
             <Card className="shadow-lg">
               <CardHeader>
                 <CardTitle className="text-xl">{pageTitle}</CardTitle>
-                {/* CardDescription removed as per request */}
+                {/* CardDescription removed as per previous request */}
               </CardHeader>
               <CardContent>
                 <EditAccommodationForm 
@@ -315,6 +307,3 @@ export default function ManageAccommodationPage() {
     </div>
   );
 }
-    
-
-    
