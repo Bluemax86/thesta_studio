@@ -8,10 +8,10 @@ import { useCallback, useState, useEffect } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
-import type { Accommodation, AccommodationType } from "@/lib/types"; 
+import type { Accommodation, AccommodationType, StagedImageItem as GlobalStagedImageItem } from "@/lib/types";
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
-import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
+import { ImageUploadArea } from "./ImageUploadArea";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +33,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+// Re-define StagedImageItem locally if it's slightly different or to avoid prop drilling if not needed globally
+// For consistency, if ImageUploadArea exports its type, we should use that.
+// Assuming ImageUploadArea now exports its StagedImageItem type
+// import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
+// If not, we can use the global one if it matches. For now, let's use the global one.
+type StagedImageItem = GlobalStagedImageItem;
+
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "Name must be at least 3 characters." }),
@@ -70,7 +78,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             : ACCOMMODATION_TYPES[0],
       location: accommodation?.location || "",
       pricePerNight: accommodation?.pricePerNight || 0,
-      bedrooms: accommodation?.bedrooms ?? 1,
+      bedrooms: accommodation?.bedrooms ?? 0,
       maxGuests: accommodation?.maxGuests || 1,
       amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
@@ -82,6 +90,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     let effectiveType: AccommodationType = ACCOMMODATION_TYPES[0];
     if (accData.type && ACCOMMODATION_TYPES.includes(accData.type as AccommodationType)) {
         effectiveType = accData.type as AccommodationType;
+    } else if (ACCOMMODATION_TYPES.length > 0) {
+        effectiveType = ACCOMMODATION_TYPES[0];
     }
 
     form.reset({
@@ -89,7 +99,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       type: effectiveType,
       location: accData.location || "",
       pricePerNight: accData.pricePerNight || 0,
-      bedrooms: accData.bedrooms ?? 1,
+      bedrooms: accData.bedrooms ?? 0,
       maxGuests: accData.maxGuests || 1,
       amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
@@ -104,7 +114,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     initialImageUrls.forEach(url => {
         if (url) {
             const id = Math.random().toString(36).substr(2, 9); 
-            initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false });
+            initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
             if (url === initialThumbnail && !newPrimaryId) {
                 newPrimaryId = id;
             }
@@ -112,7 +122,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     });
     if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
         const id = Math.random().toString(36).substr(2, 9);
-        initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false });
+        initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
         newPrimaryId = id;
     }
     if (!newPrimaryId && initialItems.length > 0) {
@@ -143,7 +153,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
   const handleGenerateDescription = async () => {
     const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt, bedrooms } = form.getValues();
-    if (!name || !type || !location || !maxGuests || bedrooms === undefined) {
+    if (!name || !type || !location || maxGuests === undefined || bedrooms === undefined) {
         toast({
             title: "Missing Information",
             description: "Please fill in Name, Type, Location, Bedrooms, and Max Guests before generating a description.",
@@ -238,25 +248,37 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         }
     });
     
-    if (finalImageUrls.length === 0) {
+    if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { // If all images were removed
+        finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
+        finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+    } else if (finalImageUrls.length === 0 && finalThumbnailUrl && finalThumbnailUrl !== 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
+        // This case is unlikely if finalThumbnailUrl logic above is correct
+        // but as a fallback if only a thumbnail exists and no other images.
+        finalImageUrls.push(finalThumbnailUrl);
+    } else if (finalImageUrls.length === 0) {
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
     }
-     if (!finalThumbnailUrl && finalImageUrls.length > 0) { 
+
+     if (!finalThumbnailUrl && finalImageUrls.length > 0 && finalImageUrls[0] !== 'https://placehold.co/600x400.png?data-ai-hint=placeholder view') { 
         finalThumbnailUrl = finalImageUrls[0];
     } else if (!finalThumbnailUrl) { 
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
-    const finalImageUrlsSet = new Set(finalImageUrls); 
 
-    const imagesToDeleteFromStorage = (accommodation.images || [])
-        .filter(url => url && !finalImageUrlsSet.has(url) && url.startsWith('https://firebasestorage.googleapis.com'));
+    const existingImageUrlsInFirestore = accommodation.images || [];
+    const newImageUrlsSet = new Set(finalImageUrls.filter(url => url && !url.startsWith('https://placehold.co')));
+
+    const imagesToDeleteFromStorage = existingImageUrlsInFirestore
+        .filter(url => url && url.startsWith('https://firebasestorage.googleapis.com') && !newImageUrlsSet.has(url));
     
     if (accommodation.thumbnailImage && 
         accommodation.thumbnailImage.startsWith('https://firebasestorage.googleapis.com') &&
         accommodation.thumbnailImage !== finalThumbnailUrl && 
-        !finalImageUrlsSet.has(accommodation.thumbnailImage) ) { 
-            imagesToDeleteFromStorage.push(accommodation.thumbnailImage);
+        !newImageUrlsSet.has(accommodation.thumbnailImage) ) { 
+            if (!imagesToDeleteFromStorage.includes(accommodation.thumbnailImage)) {
+                 imagesToDeleteFromStorage.push(accommodation.thumbnailImage);
+            }
     }
     
     const uniqueImagesToDelete = Array.from(new Set(imagesToDeleteFromStorage));
@@ -277,9 +299,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
     
-    const updatedAccommodationData: Partial<Omit<Accommodation, 'id' | 'title'>> = {
+    const updatedAccommodationData = { // Removed type Omit<...> as we are constructing a new object
         name: values.name,
-        type: values.type,
+        type: values.type as AccommodationType, // Ensure type is AccommodationType
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         bedrooms: Number(values.bedrooms),
@@ -288,6 +310,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
         images: finalImageUrls,
+        // ownerId, rating, reviewsCount are not updated here, they are set on creation or by other processes
     };
 
     try {
@@ -296,6 +319,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
       onAccommodationUpdated(); 
+      form.reset(values); // Reset form with the new values, also resets isDirty
+
     } catch (error) {
       console.error("Error updating accommodation:", error);
       toast({ title: "Error Updating Accommodation", description: String(error), variant: "destructive" });
@@ -328,7 +353,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Type</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value} disabled={isSaving || isGeneratingDescription}>
+                <Select onValueChange={field.onChange} value={field.value || ACCOMMODATION_TYPES[0]} disabled={isSaving || isGeneratingDescription}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Select an accommodation type" />
@@ -381,7 +406,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
               <FormItem>
                 <FormLabel>Bedrooms</FormLabel>
                 <FormControl>
-                  <Input type="number" {...field} value={field.value ?? 1} disabled={isSaving || isGeneratingDescription} />
+                  <Input type="number" {...field} value={field.value ?? 0} disabled={isSaving || isGeneratingDescription} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -469,7 +494,10 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
           }} disabled={isSaving || isGeneratingDescription}>
             Reset Changes
           </Button>
-          <Button type="submit" disabled={isSaving || isGeneratingDescription || !auth.currentUser}>
+          <Button 
+            type="submit" 
+            disabled={isSaving || isGeneratingDescription || !auth.currentUser || !form.formState.isDirty}
+          >
             {isSaving && <Loader2 className="animate-spin mr-2" />}
             {isSaving ? "Saving..." : "Save Changes"}
           </Button>
