@@ -65,78 +65,75 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   
   const form = useForm<EditAccommodationFormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: accommodation ? {
-      name: accommodation.name || "",
-      type: (accommodation.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType)) 
+    defaultValues: {
+      name: accommodation?.name || "",
+      type: (accommodation?.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType)) 
             ? accommodation.type as AccommodationType 
             : ACCOMMODATION_TYPES[0],
-      location: accommodation.location || "",
-      pricePerNight: Number(accommodation.pricePerNight) || 0,
-      bedrooms: Number(accommodation.bedrooms ?? 0),
-      maxGuests: Number(accommodation.maxGuests) || 1,
-      amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
+      location: accommodation?.location || "",
+      pricePerNight: Number(accommodation?.pricePerNight || 0),
+      bedrooms: Number(accommodation?.bedrooms ?? 0), // Ensure this is a number
+      maxGuests: Number(accommodation?.maxGuests || 1),
+      amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "",
-      description: accommodation.description || "",
-    } : {
-      name: "",
-      type: ACCOMMODATION_TYPES[0],
-      location: "",
-      pricePerNight: 0,
-      bedrooms: 0,
-      maxGuests: 1,
-      amenities: "",
-      descriptionPrompt: "",
-      description: "",
+      description: accommodation?.description || "",
     },
   });
   
+  const resetFormAndImageState = useCallback((accData: Accommodation) => {
+    console.log("[EditForm] resetFormAndImageState called with accData.bedrooms:", accData?.bedrooms);
+    const formValuesToReset = {
+      name: accData.name || "",
+      type: (accData.type && ACCOMMODATION_TYPES.includes(accData.type as AccommodationType))
+            ? accData.type as AccommodationType
+            : ACCOMMODATION_TYPES[0],
+      location: accData.location || "",
+      pricePerNight: Number(accData.pricePerNight || 0),
+      bedrooms: Number(accData.bedrooms ?? 0), // Explicitly convert to number
+      maxGuests: Number(accData.maxGuests || 1),
+      amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
+      descriptionPrompt: form.getValues().descriptionPrompt, // Preserve user's prompt input
+      description: accData.description || "",
+    };
+    console.log("[EditForm] Values being passed to form.reset():", formValuesToReset);
+    form.reset(formValuesToReset);
+    console.log("[EditForm] form.getValues().bedrooms AFTER reset:", form.getValues().bedrooms);
+
+
+    const initialItems: StagedImageItem[] = [];
+    let newPrimaryId: string | null = null;
+    const initialImageUrls = accData.images || [];
+    const initialThumbnail = accData.thumbnailImage;
+
+    initialImageUrls.forEach(url => {
+        if (url) {
+            const id = Math.random().toString(36).substr(2, 9);
+            initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
+            if (url === initialThumbnail && !newPrimaryId) {
+                newPrimaryId = id;
+            }
+        }
+    });
+    if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
+        const id = Math.random().toString(36).substr(2, 9);
+        initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
+        newPrimaryId = id;
+    }
+    if (!newPrimaryId && initialItems.length > 0) {
+        newPrimaryId = initialItems[0].id;
+    }
+    setCurrentStagedItems(initialItems);
+    setCurrentPrimaryImageId(newPrimaryId);
+
+  }, [form]);
+
+  // Effect to update form when accommodation prop changes
   useEffect(() => {
     if (accommodation) {
-      console.log(`[EditForm] useEffect for prop change. Accommodation ID: ${accommodation.id}, Bedrooms from prop: ${accommodation.bedrooms}`);
-      const formValuesToReset = {
-        name: accommodation.name || "",
-        type: (accommodation.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType))
-              ? accommodation.type as AccommodationType
-              : ACCOMMODATION_TYPES[0],
-        location: accommodation.location || "",
-        pricePerNight: Number(accommodation.pricePerNight) || 0,
-        bedrooms: Number(accommodation.bedrooms ?? 0),
-        maxGuests: Number(accommodation.maxGuests) || 1,
-        amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
-        // Preserve descriptionPrompt if user was typing, otherwise use "" or what's in accommodation (if it existed there)
-        descriptionPrompt: form.getValues().descriptionPrompt && form.formState.dirtyFields.descriptionPrompt ? form.getValues().descriptionPrompt : "",
-        description: accommodation.description || "",
-      };
-      form.reset(formValuesToReset);
-      console.log(`[EditForm] Form reset with values. Bedrooms in form state after reset: ${form.getValues().bedrooms}`);
-
-      // Reset image state based on the (potentially updated) accommodation prop
-      const initialItems: StagedImageItem[] = [];
-      let newPrimaryId: string | null = null;
-      const initialImageUrls = accommodation.images || [];
-      const initialThumbnail = accommodation.thumbnailImage;
-
-      initialImageUrls.forEach(url => {
-          if (url) {
-              const id = Math.random().toString(36).substr(2, 9);
-              initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
-              if (url === initialThumbnail && !newPrimaryId) {
-                  newPrimaryId = id;
-              }
-          }
-      });
-      if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
-          const id = Math.random().toString(36).substr(2, 9);
-          initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
-          newPrimaryId = id;
-      }
-      if (!newPrimaryId && initialItems.length > 0) {
-          newPrimaryId = initialItems[0].id;
-      }
-      setCurrentStagedItems(initialItems);
-      setCurrentPrimaryImageId(newPrimaryId);
+      console.log("[EditForm] useEffect for accommodation prop change. Accommodation ID:", accommodation.id, "Bedrooms from prop:", accommodation.bedrooms);
+      resetFormAndImageState(accommodation);
     }
-  }, [accommodation, form]);
+  }, [accommodation, resetFormAndImageState]);
 
 
   const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
@@ -193,11 +190,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         return;
     }
     setIsSaving(true);
-    console.log("[EditForm] onSubmit called. Form values:", values);
-    console.log("[EditForm] Current staged items:", currentStagedItems);
-    console.log("[EditForm] Current primary image ID:", currentPrimaryImageId);
-
-
+    
     let finalThumbnailUrl: string = accommodation.thumbnailImage || ''; 
     const finalImageUrls: string[] = [];
     
@@ -226,8 +219,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             finalThumbnailUrl = uploadedUrlsMap.get(primaryItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         } else if (!primaryItem.isNew && primaryItem.originalUrl) { 
             finalThumbnailUrl = primaryItem.originalUrl;
-        } else { 
-             finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         }
     } else if (currentStagedItems.length > 0) { 
         const firstItem = currentStagedItems[0];
@@ -235,10 +226,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             finalThumbnailUrl = uploadedUrlsMap.get(firstItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         } else if (!firstItem.isNew && firstItem.originalUrl) {
             finalThumbnailUrl = firstItem.originalUrl;
-        } else {
-            finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         }
-    } else { 
+    } else if (currentStagedItems.length === 0) { // No images staged, use placeholder
          finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
@@ -254,13 +243,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     
     if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { 
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
-        if (!finalThumbnailUrl || finalThumbnailUrl === 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
-          finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
-        }
     } else if (finalImageUrls.length === 0 && finalThumbnailUrl && finalThumbnailUrl !== 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
         finalImageUrls.push(finalThumbnailUrl);
-    } else if (finalImageUrls.length === 0) { 
-        finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
     }
 
      if (!finalThumbnailUrl && finalImageUrls.length > 0 && finalImageUrls[0] !== 'https://placehold.co/600x400.png?data-ai-hint=placeholder view') { 
@@ -307,7 +291,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         type: values.type as AccommodationType, 
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
-        bedrooms: Number(values.bedrooms),
+        bedrooms: Number(values.bedrooms), // Ensure this is a number
         maxGuests: Number(values.maxGuests),
         description: values.description,
         amenities: amenitiesArray,
@@ -332,47 +316,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     }
   }
   
-  const handleReset = () => {
+  const handleResetClick = () => {
     if (accommodation) {
-      console.log(`[EditForm] Reset Changes button clicked. Bedrooms from prop: ${accommodation.bedrooms}`);
-      const formValuesToReset = {
-        name: accommodation.name || "",
-        type: (accommodation.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType))
-              ? accommodation.type as AccommodationType
-              : ACCOMMODATION_TYPES[0],
-        location: accommodation.location || "",
-        pricePerNight: Number(accommodation.pricePerNight) || 0,
-        bedrooms: Number(accommodation.bedrooms ?? 0),
-        maxGuests: Number(accommodation.maxGuests) || 1,
-        amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
-        descriptionPrompt: "", // Always reset prompt
-        description: accommodation.description || "",
-      };
-      form.reset(formValuesToReset);
-      console.log(`[EditForm] Form reset by button. Bedrooms in form state after reset: ${form.getValues().bedrooms}`);
-
-      // Reset image state
-      const initialItems: StagedImageItem[] = [];
-      let newPrimaryId: string | null = null;
-      (accommodation.images || []).forEach(url => {
-        if (url) {
-          const id = Math.random().toString(36).substr(2, 9);
-          initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
-          if (url === accommodation.thumbnailImage && !newPrimaryId) {
-            newPrimaryId = id;
-          }
-        }
-      });
-      if (!newPrimaryId && accommodation.thumbnailImage && !initialItems.find(item => item.originalUrl === accommodation.thumbnailImage)) {
-        const id = Math.random().toString(36).substr(2, 9);
-        initialItems.unshift({ id, previewUrl: accommodation.thumbnailImage, originalUrl: accommodation.thumbnailImage, isNew: false, file: undefined });
-        newPrimaryId = id;
-      }
-      if (!newPrimaryId && initialItems.length > 0) {
-        newPrimaryId = initialItems[0].id;
-      }
-      setCurrentStagedItems(initialItems);
-      setCurrentPrimaryImageId(newPrimaryId);
+      resetFormAndImageState(accommodation);
     }
   };
 
@@ -457,6 +403,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
               <FormItem>
                 <FormLabel>Bedrooms</FormLabel>
                 <FormControl>
+                  {/* Bare bones input for bedrooms */}
                   <Input 
                     type="number" 
                     {...field}
@@ -542,7 +489,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         />
         
         <div className="flex justify-end gap-2 pt-4">
-          <Button type="button" variant="outline" onClick={handleReset} disabled={isSaving || isGeneratingDescription}>
+          <Button type="button" variant="outline" onClick={handleResetClick} disabled={isSaving || isGeneratingDescription}>
             Reset Changes
           </Button>
           <Button 
@@ -559,4 +506,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 }
     
  
+    
+
     
