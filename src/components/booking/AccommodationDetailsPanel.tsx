@@ -11,11 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { X, Star, Users, MapPin, Leaf } from "lucide-react"; 
+import { X, Star, Users, MapPin } from "lucide-react";
 import React, { useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { format, isBefore, startOfToday } from "date-fns";
-import { mapStoredAmenities } from "@/lib/amenity-icons"; 
+import { mapStoredAmenities } from "@/lib/amenity-icons";
 
 interface AccommodationDetailsPanelProps {
   accommodation: Accommodation;
@@ -23,40 +23,36 @@ interface AccommodationDetailsPanelProps {
   isSheet?: boolean;
 }
 
-// Updated helper to decide which URL to use for src
 const parseImageParts = (url?: string) => {
   const DEFAULT_SRC = "https://placehold.co/600x400.png";
   let hint = "accommodation image";
   let isFirebase = false;
   let originalUrlInput = url;
+  let displaySrc = DEFAULT_SRC;
 
   if (!url || typeof url !== 'string' || url.trim() === "") {
-    return { src: DEFAULT_SRC, hint, isFirebase, originalUrl: DEFAULT_SRC };
+    return { src: displaySrc, hint, isFirebase, originalUrl: displaySrc };
   }
-
+  
+  originalUrlInput = url; // Ensure originalUrlInput is always the passed url
   isFirebase = url.includes('firebasestorage.googleapis.com');
-  let displaySrc = url;
 
   if (isFirebase) {
-    // For Firebase: if unoptimized, use the original URL as it might need a token.
-    // The hint is generic for Firebase images.
-    hint = "resort property image"; 
-    displaySrc = url; // Use the original URL
+    hint = "resort property image";
+    displaySrc = originalUrlInput; // Use original URL for Firebase, might contain token
   } else {
-    // For non-Firebase (likely placeholders): clean URL and try to extract hint.
     try {
       const urlObj = new URL(url);
-      displaySrc = urlObj.origin + urlObj.pathname; 
+      displaySrc = urlObj.origin + urlObj.pathname;
       const hintParam = urlObj.searchParams.get('data-ai-hint');
       if (hintParam) {
         hint = hintParam.split(' ').slice(0, 2).join(' ');
       }
     } catch (e) {
-      // If parsing fails, use URL as is
-      displaySrc = url;
+      displaySrc = originalUrlInput; // Fallback if parsing fails
     }
   }
-  return { src: displaySrc, hint, isFirebase, originalUrl: originalUrlInput! };
+  return { src: displaySrc, hint, isFirebase, originalUrl: originalUrlInput };
 };
 
 export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = false }: AccommodationDetailsPanelProps) {
@@ -80,18 +76,13 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     console.log("Booking details:", { accommodationId: accommodation.id, dateRange });
   };
 
-  const safeImages = accommodation.images && accommodation.images.length > 0 
-    ? accommodation.images 
+  const safeImages = accommodation.images && accommodation.images.length > 0
+    ? accommodation.images
     : ["https://placehold.co/600x400.png?data-ai-hint=default+image"];
-  
+
   const actualImageIndex = currentImageIndex % safeImages.length;
-  
-  // For main image
   const mainImageInfo = parseImageParts(safeImages[actualImageIndex]);
   const mainImageSrcForTag = mainImageInfo.isFirebase ? mainImageInfo.originalUrl : mainImageInfo.src;
-
-  // console.log(`[DetailsPanel] Main Image for ${accommodation.name}: ${safeImages[actualImageIndex]}, Using src: ${mainImageSrcForTag}, isFirebase: ${mainImageInfo.isFirebase}`);
-
 
   const today = startOfToday();
 
@@ -102,29 +93,29 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
   };
 
   const modifiersStyles = {
-    checkIn: { 
-      backgroundColor: 'hsl(var(--accent) / 0.4)', 
+    checkIn: {
+      backgroundColor: 'hsl(var(--accent) / 0.4)',
       color: 'hsl(var(--accent-foreground))',
       borderTopLeftRadius: 'var(--radius)',
       borderBottomLeftRadius: 'var(--radius)',
       borderTopRightRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
       borderBottomRightRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
     },
-    checkOut: { 
-      backgroundColor: 'hsl(var(--destructive) / 0.4)', 
+    checkOut: {
+      backgroundColor: 'hsl(var(--destructive) / 0.4)',
       color: 'hsl(var(--destructive-foreground))',
       borderTopRightRadius: 'var(--radius)',
       borderBottomRightRadius: 'var(--radius)',
       borderTopLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
       borderBottomLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
     },
-    today: { 
+    today: {
       backgroundColor: 'hsl(var(--muted) / 0.6)',
       color: 'hsl(var(--muted-foreground))',
       fontWeight: '500',
     },
   };
-  
+
   const amenitiesWithIcons = accommodation.amenities ? mapStoredAmenities(accommodation.amenities) : [];
 
   return (
@@ -142,16 +133,16 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {accommodation.location}</span>
         </ShadCardDescription>
       </CardHeader>
-      
+
       <ScrollArea className="flex-grow">
         <CardContent className="pt-0">
           <div className="aspect-video relative rounded-lg overflow-hidden mb-2">
             {mainImageSrcForTag && (
-              <Image 
+              <Image
                 src={mainImageSrcForTag}
                 alt={`Main image of ${accommodation.name} ${actualImageIndex + 1}`}
-                layout="fill"
-                objectFit="cover"
+                fill
+                style={{ objectFit: 'contain' }} // Changed from 'cover' to 'contain'
                 data-ai-hint={mainImageInfo.hint}
                 unoptimized={mainImageInfo.isFirebase}
               />
@@ -179,8 +170,8 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
                           <Image
                             src={thumbSrcForTag}
                             alt={`${accommodation.name} thumbnail ${index + 1}`}
-                            layout="fill"
-                            objectFit="cover"
+                            fill
+                            style={{ objectFit: 'cover' }} // Thumbnails usually look better with 'cover'
                             data-ai-hint={thumbInfo.hint}
                             className="transition-transform duration-150 ease-in-out group-hover:scale-105"
                             unoptimized={thumbInfo.isFirebase}
@@ -193,22 +184,22 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
               </ScrollArea>
             </div>
           )}
-          
+
           <h4 className="font-semibold text-lg mb-2 mt-4">About this place</h4>
           <p className="text-sm text-muted-foreground mb-4">{accommodation.description}</p>
-          
+
           <Separator className="my-4" />
-          
+
           <h4 className="font-semibold text-lg mb-3">What this place offers</h4>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-2 mb-4 text-sm">
             {amenitiesWithIcons.map((amenity) => (
               <li key={amenity.name} className="flex items-center gap-2">
-                <amenity.icon className="w-5 h-5 text-primary" /> 
+                <amenity.icon className="w-5 h-5 text-primary" />
                 <span>{amenity.name}</span>
               </li>
             ))}
           </ul>
-          
+
           <Separator className="my-4" />
 
           <h4 className="font-semibold text-lg mb-3">Select your dates</h4>
@@ -251,7 +242,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           </div>
         </CardContent>
       </ScrollArea>
-      
+
       <CardFooter className="flex-col items-stretch gap-3 pt-4 border-t">
         <div className="flex justify-between items-center">
           <p className="text-xl font-bold text-accent">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
