@@ -18,6 +18,7 @@ const GenerateAccommodationDescriptionInputSchema = z.object({
   name: z.string().describe('The name of the accommodation.'),
   type: z.enum(ACCOMMODATION_TYPES).describe('The type of accommodation (e.g., Villa, Cabin).'),
   location: z.string().describe('The location of the accommodation.'),
+  bedrooms: z.number().int().min(0).describe('The number of bedrooms in the accommodation.'),
   maxGuests: z.number().int().min(1).describe('The maximum number of guests the accommodation can host.'),
   amenities: z.array(z.string()).describe('A list of amenities available at the accommodation.'),
   userPrompt: z.string().optional().describe('Optional user-provided keywords or specific points to include in the description.'),
@@ -47,6 +48,7 @@ Accommodation Details:
 Name: {{name}}
 Type: {{type}}
 Location: {{location}}
+Bedrooms: {{bedrooms}}
 Maximum Guests: {{maxGuests}}
 Amenities:
 {{#if amenities.length}}
@@ -108,9 +110,7 @@ const generateAccommodationDescriptionFlow = ai.defineFlow(
         }
       }
     }
-    // If loop finishes due to max retries on 503, throw the last captured error
     console.error(`[generateAccommodationDescriptionFlow] Throwing last error after retries: ${lastError.message}`);
     throw lastError;
   }
 );
-

@@ -17,10 +17,12 @@ export interface Accommodation {
   type: AccommodationType;
   location: string;
   pricePerNight: number;
+  bedrooms: number; // New field
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  description: string;
+  title: string; // Short description or tagline
+  description: string; // Longer description
   thumbnailImage: string;
   images: string[];
   amenities: Array<{ name: string }>;

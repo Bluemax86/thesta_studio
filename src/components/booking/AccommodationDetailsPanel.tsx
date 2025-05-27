@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { X, Star, Users, MapPin } from "lucide-react";
+import { X, Star, Users, MapPin, BedDouble } from "lucide-react"; // Added BedDouble
 import React, { useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { format, isBefore, startOfToday } from "date-fns";
@@ -24,7 +24,7 @@ interface AccommodationDetailsPanelProps {
 }
 
 const parseImageParts = (url?: string) => {
-  const DEFAULT_SRC = "https://placehold.co/600x400.png";
+  const DEFAULT_SRC = "https://placehold.co/600x400.png?data-ai-hint=accommodation image";
   let hint = "accommodation image";
   let isFirebase = false;
   let originalUrlInput = url;
@@ -34,12 +34,12 @@ const parseImageParts = (url?: string) => {
     return { src: displaySrc, hint, isFirebase, originalUrl: displaySrc };
   }
   
-  originalUrlInput = url; // Ensure originalUrlInput is always the passed url
+  originalUrlInput = url;
   isFirebase = url.includes('firebasestorage.googleapis.com');
 
   if (isFirebase) {
     hint = "resort property image";
-    displaySrc = originalUrlInput; // Use original URL for Firebase, might contain token
+    displaySrc = originalUrlInput; 
   } else {
     try {
       const urlObj = new URL(url);
@@ -49,7 +49,7 @@ const parseImageParts = (url?: string) => {
         hint = hintParam.split(' ').slice(0, 2).join(' ');
       }
     } catch (e) {
-      displaySrc = originalUrlInput; // Fallback if parsing fails
+      displaySrc = originalUrlInput; 
     }
   }
   return { src: displaySrc, hint, isFirebase, originalUrl: originalUrlInput };
@@ -78,7 +78,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
 
   const safeImages = accommodation.images && accommodation.images.length > 0
     ? accommodation.images
-    : ["https://placehold.co/600x400.png?data-ai-hint=default+image"];
+    : ["https://placehold.co/600x400.png?data-ai-hint=default image"];
 
   const actualImageIndex = currentImageIndex % safeImages.length;
   const mainImageInfo = parseImageParts(safeImages[actualImageIndex]);
@@ -130,19 +130,21 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
         <ShadCardDescription className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1">
           <span className="flex items-center gap-1"><Star className="w-4 h-4 text-yellow-500 fill-yellow-500" /> {accommodation.rating} ({accommodation.reviewsCount} reviews)</span>
           <span className="flex items-center gap-1"><Users className="w-4 h-4" /> {accommodation.maxGuests} Guests</span>
+          <span className="flex items-center gap-1"><BedDouble className="w-4 h-4" /> {accommodation.bedrooms} Bedroom{accommodation.bedrooms === 1 ? '' : 's'}</span>
           <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {accommodation.location}</span>
         </ShadCardDescription>
       </CardHeader>
 
       <ScrollArea className="flex-grow">
         <CardContent className="pt-0">
+          <p className="text-sm text-muted-foreground mb-2">{accommodation.title}</p>
           <div className="aspect-video relative rounded-lg overflow-hidden mb-2">
             {mainImageSrcForTag && (
               <Image
                 src={mainImageSrcForTag}
                 alt={`Main image of ${accommodation.name} ${actualImageIndex + 1}`}
                 fill
-                style={{ objectFit: 'contain' }} // Changed from 'cover' to 'contain'
+                style={{ objectFit: 'contain' }}
                 data-ai-hint={mainImageInfo.hint}
                 unoptimized={mainImageInfo.isFirebase}
               />
@@ -171,7 +173,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
                             src={thumbSrcForTag}
                             alt={`${accommodation.name} thumbnail ${index + 1}`}
                             fill
-                            style={{ objectFit: 'cover' }} // Thumbnails usually look better with 'cover'
+                            style={{ objectFit: 'cover' }} 
                             data-ai-hint={thumbInfo.hint}
                             className="transition-transform duration-150 ease-in-out group-hover:scale-105"
                             unoptimized={thumbInfo.isFirebase}

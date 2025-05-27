@@ -20,6 +20,7 @@ export type ParseAccommodationRequestInput = z.infer<typeof ParseAccommodationRe
 const ParseAccommodationRequestOutputSchema = z.object({
   adults: z.number().int().min(1).optional().describe('The number of adults.'),
   children: z.number().int().min(0).optional().describe('The number of children.'),
+  bedrooms: z.number().int().min(1).optional().describe('The desired number of bedrooms.'),
   startDate: z
     .string()
     .optional()
@@ -59,7 +60,7 @@ const prompt = ai.definePrompt({
   output: {schema: ParseAccommodationRequestOutputSchema},
   prompt: `You are an AI assistant designed to parse accommodation requests from natural language.
 
-  Extract the number of adults, number of children, desired check-in date, desired check-out date,
+  Extract the number of adults, number of children, desired number of bedrooms, desired check-in date, desired check-out date,
   minimum duration of stay in days, maximum duration of stay in days, and any mentioned amenities from the following request.
   For amenities, list common terms like "Pool", "WiFi", "Kitchen", "Parking", "Air Conditioning", "Beach Access", "Gym", "Hot Tub". Capitalize the first letter of each amenity.
 
@@ -67,6 +68,7 @@ const prompt = ai.definePrompt({
 
   If any information is not explicitly provided, leave the corresponding output field empty. Dates MUST be in ISO 8601 format (YYYY-MM-DD). Do not invent dates if they are not provided.
   Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
+  If the user mentions "1 bedroom", "2 bedrooms", "a three-bedroom place", etc., extract the number of bedrooms.
 `,
 });
 
@@ -85,7 +87,7 @@ const parseAccommodationRequestFlow = ai.defineFlow(
       try {
         console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
         const {output} = await prompt(input);
-        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Parsed amenities: ${JSON.stringify(output?.amenities)}`);
+        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Parsed amenities: ${JSON.stringify(output?.amenities)}, Parsed bedrooms: ${output?.bedrooms}`);
         return output!;
       } catch (error: any) {
         lastError = error;
@@ -103,7 +105,6 @@ const parseAccommodationRequestFlow = ai.defineFlow(
         }
       }
     }
-    // If loop finishes due to max retries on 503, throw the last captured error
     console.error(`[parseAccommodationRequestFlow] Throwing last error after retries: ${lastError.message}`);
     throw lastError;
   }

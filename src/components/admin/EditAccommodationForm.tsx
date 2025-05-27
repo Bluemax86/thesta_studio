@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,7 +8,7 @@ import { useCallback, useState, useEffect } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
-import type { Accommodation, AccommodationType } from "@/lib/types"; // Ensure AccommodationType is imported
+import type { Accommodation, AccommodationType } from "@/lib/types"; 
 import { ACCOMMODATION_TYPES } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
 import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
@@ -38,7 +39,9 @@ const formSchema = z.object({
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
   location: z.string().min(3, { message: "Location must be at least 3 characters." }),
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
+  bedrooms: z.coerce.number().int().min(0, { message: "Bedrooms must be 0 or more." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
+  title: z.string().min(5, { message: "Title must be at least 5 characters." }).max(100, { message: "Title cannot exceed 100 characters." }),
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
@@ -68,7 +71,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             : ACCOMMODATION_TYPES[0],
       location: accommodation?.location || "",
       pricePerNight: accommodation?.pricePerNight || 0,
+      bedrooms: accommodation?.bedrooms ?? 1,
       maxGuests: accommodation?.maxGuests || 1,
+      title: accommodation?.title || "",
       amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
       description: accommodation?.description || "",
@@ -86,13 +91,14 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       type: effectiveType,
       location: accData.location || "",
       pricePerNight: accData.pricePerNight || 0,
+      bedrooms: accData.bedrooms ?? 1,
       maxGuests: accData.maxGuests || 1,
+      title: accData.title || "",
       amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
       description: accData.description || "",
     });
     
-    // Re-initialize image area state based on accData
     const initialItems: StagedImageItem[] = [];
     let newPrimaryId: string | null = null;
     const initialImageUrls = accData.images || [];
@@ -100,7 +106,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     initialImageUrls.forEach(url => {
         if (url) {
-            const id = Math.random().toString(36).substr(2, 9); // simple unique id
+            const id = Math.random().toString(36).substr(2, 9); 
             initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false });
             if (url === initialThumbnail && !newPrimaryId) {
                 newPrimaryId = id;
@@ -108,7 +114,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         }
     });
     if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
-        // Thumbnail might not be in the images array, add it
         const id = Math.random().toString(36).substr(2, 9);
         initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false });
         newPrimaryId = id;
@@ -140,11 +145,11 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   };
 
   const handleGenerateDescription = async () => {
-    const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt } = form.getValues();
-    if (!name || !type || !location || !maxGuests ) {
+    const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt, bedrooms } = form.getValues();
+    if (!name || !type || !location || !maxGuests || bedrooms === undefined) {
         toast({
             title: "Missing Information",
-            description: "Please fill in Name, Type, Location, and Max Guests before generating a description.",
+            description: "Please fill in Name, Type, Location, Bedrooms, and Max Guests before generating a description.",
             variant: "destructive"
         });
         return;
@@ -156,6 +161,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             name,
             type: type as AccommodationType,
             location,
+            bedrooms: Number(bedrooms),
             maxGuests: Number(maxGuests),
             amenities: amenitiesArray,
             userPrompt: descriptionPrompt || undefined,
@@ -244,7 +250,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
-    const originalImageUrlsFromAccommodation = new Set(accommodation.images || []);
     const finalImageUrlsSet = new Set(finalImageUrls); 
 
     const imagesToDeleteFromStorage = (accommodation.images || [])
@@ -280,7 +285,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         type: values.type,
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
+        bedrooms: Number(values.bedrooms),
         maxGuests: Number(values.maxGuests),
+        title: values.title,
         description: values.description,
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
@@ -292,7 +299,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
-      onAccommodationUpdated(); // Callback to parent
+      onAccommodationUpdated(); 
     } catch (error) {
       console.error("Error updating accommodation:", error);
       toast({ title: "Error Updating Accommodation", description: String(error), variant: "destructive" });
@@ -357,7 +364,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             )}
           />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <FormField
             control={form.control}
             name="pricePerNight"
@@ -366,6 +373,19 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                 <FormLabel>Price Per Night ($)</FormLabel>
                 <FormControl>
                   <Input type="number" {...field} value={field.value || 0} disabled={isSaving || isGeneratingDescription} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="bedrooms"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Bedrooms</FormLabel>
+                <FormControl>
+                  <Input type="number" {...field} value={field.value ?? 1} disabled={isSaving || isGeneratingDescription} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -393,6 +413,20 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             maxImages={15}
         />
         
+        <FormField
+          control={form.control}
+          name="title"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Short Title / Tagline</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         <FormField
           control={form.control}
           name="amenities"
@@ -462,5 +496,3 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
-    
-  

@@ -78,22 +78,21 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         const { daysInThisMonth } = availabilityDocsToFetch[docId];
         const monthData = fetchedMonthlyData[docId];
 
-        if (!monthData) { // If monthData is null, means the doc doesn't exist, so all days in that month are available
+        if (!monthData) { 
             continue;
         }
 
         for (const dayStr of daysInThisMonth) {
-            // If dayStr exists as a key in monthData.days, it's marked as unavailable
             if (monthData.days && monthData.days[dayStr]) {
                 console.log(`Day ${dayStr} in ${docId} for ${accommodationId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
                 return false;
             }
         }
     }
-    return true; // All checked days were available
+    return true; 
   } catch (error) {
     console.error(`Error in isDateRangeAvailable for ${accommodationId}:`, error);
-    return false; // Treat errors as unavailability for safety
+    return false; 
   }
 }
 
@@ -122,8 +121,12 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         constraints.push(where('maxGuests', '>=', totalGuests));
       }
     }
+    
+    if (parsedOutput?.bedrooms) {
+        constraints.push(where('bedrooms', '>=', parsedOutput.bedrooms));
+    }
 
-    // Add default ordering and limit
+
     constraints.push(orderBy('name'));
     constraints.push(limit(10));
 
@@ -148,6 +151,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         type: data.type as AccommodationType,
         location: data.location,
         pricePerNight: data.pricePerNight,
+        bedrooms: data.bedrooms ?? 0, // Default to 0 if not present
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,

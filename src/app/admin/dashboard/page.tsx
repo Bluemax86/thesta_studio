@@ -4,7 +4,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where, onSnapshot, Unsubscribe } from 'firebase/firestore'; // Added onSnapshot and Unsubscribe
+import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
@@ -33,8 +33,8 @@ export default function AdminDashboardPage() {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
-  const [isLoading, setIsLoading] = useState(true); // Page-level loading
-  const [isDataLoading, setIsDataLoading] = useState(false); // For accommodations table
+  const [isLoading, setIsLoading] = useState(true); 
+  const [isDataLoading, setIsDataLoading] = useState(false); 
   const [error, setError] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
@@ -49,6 +49,7 @@ export default function AdminDashboardPage() {
       if (user) {
         console.log(`[AdminDashboard] Auth effect: User found (UID: ${user.uid}). Setting currentUser.`);
         setCurrentUser(user);
+        // isLoading remains true, profile fetching is next
       } else {
         console.log("[AdminDashboard] Auth effect: No user found. Redirecting to /.");
         setCurrentUser(null);
@@ -72,15 +73,14 @@ export default function AdminDashboardPage() {
       return;
     }
     
-    if (!isLoading && !userProfile) { // Only set isLoading to true if it's not already true AND we don't have a profile yet
-        setIsLoading(true);
-    }
     console.log(`[AdminDashboard] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile and initial data listener setup.`);
+    if (!userProfile && !isLoading) setIsLoading(true); // Only set loading to true if it's not already and we don't have a profile yet.
     
     let unsubscribeAccommodations: Unsubscribe | undefined;
 
     const fetchProfileAndSetupListener = async () => {
       try {
+        console.log(`[AdminDashboard] Profile effect: Fetching profile for UID: ${currentUser.uid}`);
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
         const profileDocSnap = await getDoc(profileDocRef);
 
@@ -91,8 +91,8 @@ export default function AdminDashboardPage() {
 
           if (profileData.role === 'admin') {
             setError(null);
-            setIsDataLoading(true); // Start loading data
-            console.log(`[AdminDashboard] Profile effect: User is admin. Setting up accommodations listener for UID: ${currentUser.uid}`);
+            setIsDataLoading(true); 
+            console.log(`[AdminDashboard] Profile effect: User is admin. Setting up accommodations listener for adminUid: ${currentUser.uid}`);
             
             const accommodationsColRef = collection(db, 'accommodations');
             const q = query(accommodationsColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
@@ -111,9 +111,11 @@ export default function AdminDashboardPage() {
                   type: data.type as AccommodationType,
                   location: data.location,
                   pricePerNight: data.pricePerNight,
+                  bedrooms: data.bedrooms ?? 0,
                   rating: data.rating,
                   reviewsCount: data.reviewsCount,
                   maxGuests: data.maxGuests,
+                  title: data.title,
                   description: data.description,
                   thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
                   images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view'],
@@ -121,8 +123,8 @@ export default function AdminDashboardPage() {
                 } as Accommodation;
               });
               setAccommodations(fetchedAccommodations);
-              setIsDataLoading(false); // Data loaded/updated
-              setError(null); // Clear previous errors on successful fetch
+              setIsDataLoading(false); 
+              setError(null); 
             }, (err) => {
               console.error('[AdminDashboard] Error fetching accommodations with onSnapshot:', err);
               const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load accommodations.';
@@ -147,7 +149,6 @@ export default function AdminDashboardPage() {
         setError(dashboardErrorMsg);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
       } finally {
-        // This isLoading is for the overall page. isDataLoading handles accommodations specifically.
         console.log("[AdminDashboard] Profile effect: fetchProfileAndSetupListener finished. Setting isLoading to false.");
         setIsLoading(false);
       }
@@ -161,7 +162,7 @@ export default function AdminDashboardPage() {
         unsubscribeAccommodations();
       }
     };
-  }, [currentUser, router, toast]);
+  }, [currentUser, router, toast]); // Removed isLoading and userProfile from here. userProfile is set inside.
 
 
   const handleAddAccommodationClick = () => {
@@ -170,7 +171,6 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
-    // No need to manually re-fetch; onSnapshot will update the list.
     toast({ title: "Accommodation Added", description: "The new listing will appear shortly." });
   };
 
@@ -186,7 +186,7 @@ export default function AdminDashboardPage() {
         return;
     }
 
-    setIsDataLoading(true); // Show loading spinner for delete action
+    setIsDataLoading(true); 
     try {
       const availabilityQuery = query(
         collection(db, "availability"),
@@ -206,17 +206,11 @@ export default function AdminDashboardPage() {
       toast({ title: "Accommodation Deleted", description: `${accommodationToDelete.name} has been successfully deleted.` });
       setAccommodationToDelete(null);
       setIsDeleteDialogOpen(false);
-      // No need to manually re-fetch; onSnapshot will update the list.
     } catch (error) {
       console.error('[AdminDashboard] Error deleting accommodation:', error);
       const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
       toast({ title: "Deletion Error", description: deleteErrorMsg, variant: "destructive" });
     } finally {
-      // isDataLoading will be set to false by the onSnapshot listener when the list updates
-      // or if an error occurred during the snapshot listener setup initially.
-      // For a delete action, we might want to ensure it's false if the listener isn't active.
-      // However, if the listener IS active, it should handle this.
-      // For safety, if the delete was the last action and the listener might not trigger:
       if (!isDataLoading && accommodations.length === 0) setIsDataLoading(false);
     }
   };
@@ -315,6 +309,7 @@ export default function AdminDashboardPage() {
                       <TableHead className="w-[80px]">Image</TableHead>
                       <TableHead>Name</TableHead>
                       <TableHead>Type</TableHead>
+                      <TableHead>Bedrooms</TableHead>
                       <TableHead>Location</TableHead>
                       <TableHead className="text-right">Price/Night</TableHead>
                       <TableHead className="text-center w-[100px]">Actions</TableHead>
@@ -340,6 +335,7 @@ export default function AdminDashboardPage() {
                           </TableCell>
                           <TableCell className="font-medium">{acc.name}</TableCell>
                           <TableCell>{acc.type}</TableCell>
+                          <TableCell>{acc.bedrooms}</TableCell>
                           <TableCell>{acc.location}</TableCell>
                           <TableCell className="text-right text-accent font-semibold">${acc.pricePerNight}</TableCell>
                           <TableCell className="text-center">
@@ -390,4 +386,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-    

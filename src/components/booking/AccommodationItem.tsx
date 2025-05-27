@@ -2,7 +2,7 @@
 import Image from "next/image";
 import type { Accommodation } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
-import { Star, Users, MapPin } from "lucide-react";
+import { Star, Users, MapPin, BedDouble } from "lucide-react"; // Added BedDouble
 import { cn } from "@/lib/utils";
 
 interface AccommodationItemProps {
@@ -11,41 +11,36 @@ interface AccommodationItemProps {
   isSelected: boolean;
 }
 
-// Helper to parse image URL for src and data-ai-hint
 const parseImageForDisplay = (url?: string) => {
-  const DEFAULT_IMAGE_SRC = "https://placehold.co/300x200.png";
-  const DEFAULT_HINT = "accommodation thumbnail";
+  const DEFAULT_IMAGE_SRC = "https://placehold.co/300x200.png?data-ai-hint=accommodation thumbnail";
+  let hint = "accommodation thumbnail";
   let isFirebaseStorageUrl = false;
+  let originalUrlInput = url; 
+  let displaySrc = DEFAULT_IMAGE_SRC;
 
   if (!url || typeof url !== 'string' || url.trim() === "") {
-    return { src: DEFAULT_IMAGE_SRC, hint: DEFAULT_HINT, isFirebaseStorageUrl, originalUrl: DEFAULT_IMAGE_SRC };
+    return { src: displaySrc, hint, isFirebaseStorageUrl, originalUrl: displaySrc };
   }
-
+  
+  originalUrlInput = url;
   isFirebaseStorageUrl = url.includes('firebasestorage.googleapis.com');
-  let displaySrc = url;
-  let hint = DEFAULT_HINT;
 
   if (isFirebaseStorageUrl) {
-    // For Firebase URLs, we will use the original URL if unoptimized is true,
-    // as the token might be needed.
-    // The hint will be a default one as Firebase URLs don't typically embed hints.
-    hint = "resort image"; // Or a more generic hint
+    hint = "resort image";
+    displaySrc = originalUrlInput; 
   } else {
-    // For non-Firebase URLs (likely placeholders), try to parse and clean.
     try {
       const urlObj = new URL(url);
-      displaySrc = urlObj.origin + urlObj.pathname; // Clean URL without query params for src
+      displaySrc = urlObj.origin + urlObj.pathname; 
       const hintParam = urlObj.searchParams.get('data-ai-hint');
       if (hintParam) {
         hint = hintParam.split(' ').slice(0, 2).join(' ');
       }
     } catch (e) {
-      // If URL parsing fails (e.g., it's not a full URL like placehold.co), use the url as is.
-      // This case should be rare if data is clean.
-      displaySrc = url;
+      displaySrc = originalUrlInput; 
     }
   }
-  return { src: displaySrc, hint, isFirebaseStorageUrl, originalUrl: url };
+  return { src: displaySrc, hint, isFirebaseStorageUrl, originalUrl: originalUrlInput };
 };
 
 
@@ -57,11 +52,8 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
     originalUrl 
   } = parseImageForDisplay(accommodation.thumbnailImage);
 
-  // Use originalUrl for Firebase if unoptimized, otherwise use the potentially cleaned displaySrc
   const imageSrcForTag = isFirebaseStorageUrl ? originalUrl : displaySrc;
   
-  // console.log(`[AccommodationItem] For ${accommodation.name}, Thumbnail: ${accommodation.thumbnailImage}, Using src: ${imageSrcForTag}, isFirebase: ${isFirebaseStorageUrl}`);
-
   return (
     <Card
       className={cn(
@@ -77,8 +69,8 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             <Image
               src={imageSrcForTag}
               alt={accommodation.name}
-              layout="fill"
-              objectFit="cover"
+              fill // Changed from layout="fill"
+              style={{ objectFit: "cover" }} // Added style for objectFit
               className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
               data-ai-hint={aiHint}
               unoptimized={isFirebaseStorageUrl} 
@@ -87,7 +79,8 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
           <h3 className="text-xl font-semibold text-primary-foreground hover:text-primary">{accommodation.name}</h3>
-          <div className="flex items-center text-sm text-muted-foreground gap-4">
+          <p className="text-sm text-muted-foreground">{accommodation.title}</p>
+          <div className="flex items-center text-sm text-muted-foreground gap-x-4 gap-y-1 flex-wrap">
             <div className="flex items-center gap-1">
               <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
               <span>{accommodation.rating} ({accommodation.reviewsCount} reviews)</span>
@@ -95,6 +88,10 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             <div className="flex items-center gap-1">
               <Users className="w-4 h-4" />
               <span>{accommodation.maxGuests} Guests</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <BedDouble className="w-4 h-4" />
+              <span>{accommodation.bedrooms} Bedroom{accommodation.bedrooms === 1 ? '' : 's'}</span>
             </div>
           </div>
           <div className="flex items-center text-sm text-muted-foreground">

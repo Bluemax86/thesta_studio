@@ -49,7 +49,9 @@ const formSchema = z.object({
   type: z.enum(ACCOMMODATION_TYPES, { required_error: "Please select an accommodation type." }),
   location: z.string().min(3, { message: "Location must be at least 3 characters." }),
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
+  bedrooms: z.coerce.number().int().min(0, { message: "Bedrooms must be 0 or more." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
+  title: z.string().min(5, { message: "Title must be at least 5 characters." }).max(100, { message: "Title cannot exceed 100 characters." }),
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
@@ -70,7 +72,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   
   const [thumbnailToUpload, setThumbnailToUpload] = useState<File | null>(null);
   const [additionalImagesToUpload, setAdditionalImagesToUpload] = useState<File[]>([]);
-  const [imageUploadAreaKey, setImageUploadAreaKey] = useState(Date.now()); // Key to reset ImageUploadArea
+  const [imageUploadAreaKey, setImageUploadAreaKey] = useState(Date.now()); 
 
   const form = useForm<AddAccommodationFormValues>({
     resolver: zodResolver(formSchema),
@@ -79,7 +81,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       type: ACCOMMODATION_TYPES[0], 
       location: "",
       pricePerNight: 100,
+      bedrooms: 1,
       maxGuests: 2,
+      title: "",
       amenities: "WiFi, Kitchenette",
       descriptionPrompt: "",
       description: "",
@@ -87,12 +91,12 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   });
 
   const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
-    const primaryItem = items.find(item => item.id === primaryId);
+    const primaryItem = items.find(item => item.id === primaryId && item.file);
     setThumbnailToUpload(primaryItem?.file || null);
 
     const additionalRawFiles = items
       .filter(item => item.id !== primaryId && item.file)
-      .map(item => item.file as File); // Type assertion as we filtered for item.file
+      .map(item => item.file as File); 
     setAdditionalImagesToUpload(additionalRawFiles);
   }, []);
 
@@ -103,11 +107,11 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
   };
 
   const handleGenerateDescription = async () => {
-    const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt } = form.getValues();
-    if (!name || !type || !location || !maxGuests ) {
+    const { name, type, location, maxGuests, amenities: amenitiesString, descriptionPrompt, bedrooms } = form.getValues();
+    if (!name || !type || !location || !maxGuests || bedrooms === undefined ) {
         toast({
             title: "Missing Information",
-            description: "Please fill in Name, Type, Location, and Max Guests before generating a description.",
+            description: "Please fill in Name, Type, Location, Bedrooms, and Max Guests before generating a description.",
             variant: "destructive"
         });
         return;
@@ -119,6 +123,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
             name,
             type: type as AccommodationType,
             location,
+            bedrooms: Number(bedrooms),
             maxGuests: Number(maxGuests),
             amenities: amenitiesArray,
             userPrompt: descriptionPrompt || undefined,
@@ -177,26 +182,20 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       if (uploadedThumbnailUrl) {
         finalThumbnailUrl = uploadedThumbnailUrl;
       } else if (uploadedImageUrls.length > 0) {
-        // If no specific thumbnail was uploaded, but additional images were, use the first additional image as thumbnail.
         finalThumbnailUrl = uploadedImageUrls[0]; 
       } else {
-        // Fallback if somehow neither thumbnail nor additional images resulted in a URL (should be caught by earlier check)
         finalThumbnailUrl = "https://placehold.co/300x200.png?data-ai-hint=placeholder";
       }
       
-      // Combine all uploaded URLs ensuring the primary thumbnail is first if it exists and is different from other images
       let allUploadedUrls = [];
       if (uploadedThumbnailUrl) allUploadedUrls.push(uploadedThumbnailUrl);
       allUploadedUrls.push(...uploadedImageUrls);
-      // Ensure uniqueness and that the finalThumbnailUrl is included.
       const uniqueImageUrls = Array.from(new Set(allUploadedUrls));
 
-      // Ensure finalImageUrls is not empty and includes the finalThumbnailUrl (if it wasn't already part of additional images)
       const finalImageUrlsForFirestore = uniqueImageUrls.length > 0 
         ? uniqueImageUrls 
-        : [ finalThumbnailUrl ]; // If only a thumbnail was uploaded, it will be the only image.
+        : [ finalThumbnailUrl ]; 
       
-      // If only a thumbnail was provided, it should also be in the images array
       if (finalThumbnailUrl && !finalImageUrlsForFirestore.includes(finalThumbnailUrl)) {
           finalImageUrlsForFirestore.unshift(finalThumbnailUrl);
       }
@@ -217,7 +216,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         type: values.type,
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
+        bedrooms: Number(values.bedrooms),
         maxGuests: Number(values.maxGuests),
+        title: values.title,
         description: values.description,
         thumbnailImage: finalThumbnailUrl, 
         images: finalImageUrlsForFirestore, 
@@ -319,7 +320,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                   )}
                 />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
                   name="pricePerNight"
@@ -328,6 +329,19 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
                       <FormLabel>Price Per Night ($)</FormLabel>
                       <FormControl>
                         <Input type="number" placeholder="150" {...field} disabled={isSaving || isGeneratingDescription} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="bedrooms"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Bedrooms</FormLabel>
+                      <FormControl>
+                        <Input type="number" placeholder="2" {...field} disabled={isSaving || isGeneratingDescription} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -350,10 +364,24 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
               
               <ImageUploadArea
                 key={imageUploadAreaKey}
-                onSelectionChange={handleImageSelectionChange} // Corrected prop name
+                onSelectionChange={handleImageSelectionChange}
                 maxImages={15}
               />
               
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Short Title / Tagline</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Perfect Getaway Spot" {...field} disabled={isSaving || isGeneratingDescription} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
               <FormField
                 control={form.control}
                 name="amenities"
@@ -422,7 +450,3 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     </Dialog>
   );
 }
-
-    
-
-    
