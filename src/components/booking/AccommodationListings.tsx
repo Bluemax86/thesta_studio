@@ -1,6 +1,8 @@
+
 import type { Accommodation } from "@/lib/types";
 import { AccommodationItem } from "./AccommodationItem";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Loader2 } from "lucide-react";
 
 interface AccommodationListingsProps {
   accommodations: Accommodation[];
@@ -36,6 +38,11 @@ export function AccommodationListings({
   if (isLoading) {
     return (
       <div className="space-y-6">
+        <div className="flex flex-col items-center justify-center py-8 text-center">
+          <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
+          <p className="text-lg text-primary-foreground">Fetching accommodations, please wait...</p>
+          <p className="text-sm text-muted-foreground">We're looking for the best places for you.</p>
+        </div>
         {[...Array(3)].map((_, index) => (
           <AccommodationSkeleton key={index} />
         ))}
@@ -43,7 +50,7 @@ export function AccommodationListings({
     );
   }
 
-  if (accommodations.length === 0) {
+  if (!isLoading && accommodations.length === 0) {
     return (
       <div className="text-center py-10">
         <p className="text-xl text-muted-foreground">No accommodations found matching your criteria.</p>
