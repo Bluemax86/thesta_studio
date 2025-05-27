@@ -4,12 +4,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { auth, db, storage } from "@/lib/firebase";
-import type { Accommodation, AccommodationType, StagedImageItem as GlobalStagedImageItem } from "@/lib/types";
-import { ACCOMMODATION_TYPES } from "@/lib/types";
+import type { Accommodation, AccommodationType } from "@/lib/types";
+import { ACCOMMODATION_TYPES, type StagedImageItem as GlobalStagedImageItem } from "@/lib/types";
 import { generateAccommodationDescription } from "@/ai/flows/generate-accommodation-description-flow";
 import { ImageUploadArea } from "./ImageUploadArea";
 
@@ -63,6 +63,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   
   const [currentPrimaryImageId, setCurrentPrimaryImageId] = useState<string | null>(null);
   const [currentStagedItems, setCurrentStagedItems] = useState<StagedImageItem[]>([]);
+  const prevAccommodationIdRef = useRef<string | undefined>();
   
   const form = useForm<EditAccommodationFormValues>({
     resolver: zodResolver(formSchema),
@@ -115,11 +116,13 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             }
         }
     });
+
     if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
         const id = Math.random().toString(36).substr(2, 9);
         initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
         newPrimaryId = id;
     }
+    
     if (!newPrimaryId && initialItems.length > 0) {
         newPrimaryId = initialItems[0].id;
     }
@@ -130,15 +133,44 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
 
   useEffect(() => {
-    if (accommodation) {
+    if (accommodation && (accommodation.id !== prevAccommodationIdRef.current || !prevAccommodationIdRef.current)) {
+      console.log(`[EditAccommodationForm] Accommodation changed (ID: ${accommodation.id}). Resetting form and images.`);
       resetFormAndImages(accommodation);
+      prevAccommodationIdRef.current = accommodation.id;
+    } else if (accommodation) {
+      // If only accommodation content changed but not ID (e.g., onSnapshot update of same doc)
+      // just reset the form fields, not necessarily the images if they are being actively managed.
+      // However, for simplicity and to ensure consistency with onSnapshot, a full reset is often safer.
+      // For now, the above condition handles major changes. If subtle issues persist with onSnapshot updates,
+      // we might need to refine this further, e.g., by deep comparing specific fields.
+      // The key is that `resetFormAndImages` if called too often can cause loops if it affects parent state.
+      // By keying off accommodation.id, we limit full resets to when the actual entity changes.
+      // We might need a more nuanced update if onSnapshot sends new obj refs for the *same* accommodation.
+      // For now, let's see if the ID check helps.
+      // One common pattern is to simply call form.reset with the new accommodation data if the ID is the same
+      // but other content might have changed.
+      const defaultType = (ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType))
+        ? accommodation.type as AccommodationType
+        : ACCOMMODATION_TYPES[0];
+      form.reset({
+        name: accommodation.name || "",
+        type: defaultType,
+        location: accommodation.location || "",
+        pricePerNight: Number(accommodation.pricePerNight) || 0,
+        bedrooms: Number(accommodation.bedrooms ?? 0),
+        maxGuests: Number(accommodation.maxGuests) || 1,
+        amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
+        descriptionPrompt: form.getValues().descriptionPrompt || "", // Keep user's prompt if they were typing
+        description: accommodation.description || "",
+      }, { keepValues: false, keepDirty: form.formState.isDirty }); // Adjust keepDirty as needed
     }
-  }, [accommodation, resetFormAndImages]);
+  }, [accommodation, form, resetFormAndImages]);
 
   const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
     setCurrentPrimaryImageId(primaryId);
     setCurrentStagedItems(items);
-  }, []);
+    form.trigger(); // Trigger validation to update formState.isDirty
+  }, [form]);
 
   const uploadFile = async (file: File, path: string): Promise<string> => {
     const fileRef = storageRef(storage, path);
@@ -169,7 +201,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             userPrompt: descriptionPrompt || undefined,
         });
         if (result.description) {
-          form.setValue('description', result.description, { shouldValidate: true });
+          form.setValue('description', result.description, { shouldValidate: true, shouldDirty: true });
           toast({ title: "Description Generated!" });
         } else {
           toast({ title: "AI Description Error", description: "The AI did not return a description.", variant: "destructive" });
@@ -198,7 +230,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     for (const item of newFilesToUpload) {
         if (item.file) {
             const timestamp = Date.now();
-            const path = `accommodations_images/${auth.currentUser.uid}/${accommodation.id}/img_${timestamp}_${item.file.name}`;
+            // Ensure accommodation.id is present; if not, this is a new unsaved accommodation, which this form isn't for.
+            // This form should only edit existing accommodations with an ID.
+            const path = `accommodations_images/${auth.currentUser.uid}/${accommodation.id || 'unknown_acc_id'}/img_${timestamp}_${item.file.name}`;
             try {
                 const downloadURL = await uploadFile(item.file, path);
                 uploadedUrlsMap.set(item.id, downloadURL);
@@ -213,14 +247,14 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     const primaryItem = currentStagedItems.find(item => item.id === currentPrimaryImageId);
     if (primaryItem) {
-        if (primaryItem.isNew && primaryItem.file) {
+        if (primaryItem.isNew && primaryItem.file) { // Newly uploaded primary
             finalThumbnailUrl = uploadedUrlsMap.get(primaryItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
-        } else if (!primaryItem.isNew && primaryItem.originalUrl) {
+        } else if (!primaryItem.isNew && primaryItem.originalUrl) { // Existing image set as primary
             finalThumbnailUrl = primaryItem.originalUrl;
-        } else {
+        } else { // Fallback if primaryItem is somehow malformed
              finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         }
-    } else if (currentStagedItems.length > 0) { 
+    } else if (currentStagedItems.length > 0) { // No primary explicitly set, pick first from current list
         const firstItem = currentStagedItems[0];
         if (firstItem.isNew && firstItem.file) {
             finalThumbnailUrl = uploadedUrlsMap.get(firstItem.id) || accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
@@ -229,46 +263,50 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         } else {
             finalThumbnailUrl = accommodation.thumbnailImage || 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
         }
-    } else { 
+    } else { // No images staged at all
          finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
 
     currentStagedItems.forEach(item => {
-        if (item.isNew && item.file) {
+        if (item.isNew && item.file) { // New file, use its uploaded URL
             const uploadedUrl = uploadedUrlsMap.get(item.id);
             if (uploadedUrl) finalImageUrls.push(uploadedUrl);
-        } else if (!item.isNew && item.originalUrl) {
+        } else if (!item.isNew && item.originalUrl) { // Existing image, keep its original URL
             finalImageUrls.push(item.originalUrl);
         }
     });
     
+    // Ensure at least one image (placeholder if none) and thumbnail
     if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { 
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     } else if (finalImageUrls.length === 0 && finalThumbnailUrl && finalThumbnailUrl !== 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
         finalImageUrls.push(finalThumbnailUrl);
-    } else if (finalImageUrls.length === 0) {
+    } else if (finalImageUrls.length === 0) { // If thumbnail is a placeholder but no other images
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
     }
 
      if (!finalThumbnailUrl && finalImageUrls.length > 0 && finalImageUrls[0] !== 'https://placehold.co/600x400.png?data-ai-hint=placeholder view') { 
         finalThumbnailUrl = finalImageUrls[0];
-    } else if (!finalThumbnailUrl) { 
+    } else if (!finalThumbnailUrl) { // Last resort placeholder
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     }
 
 
+    // Image Deletion from Storage Logic
     const existingImageUrlsInFirestore = accommodation.images || [];
-    const newImageUrlsSet = new Set(finalImageUrls.filter(url => url && !url.startsWith('https://placehold.co')));
+    const newImageUrlsSet = new Set(finalImageUrls.filter(url => url && url.startsWith('https://firebasestorage.googleapis.com')));
 
     const imagesToDeleteFromStorage = existingImageUrlsInFirestore
         .filter(url => url && url.startsWith('https://firebasestorage.googleapis.com') && !newImageUrlsSet.has(url));
     
+    // Also check if the original thumbnail was a storage image and is being replaced or removed
     if (accommodation.thumbnailImage && 
         accommodation.thumbnailImage.startsWith('https://firebasestorage.googleapis.com') &&
         accommodation.thumbnailImage !== finalThumbnailUrl && 
         !newImageUrlsSet.has(accommodation.thumbnailImage) ) { 
+            // Ensure not to add duplicates to imagesToDeleteFromStorage
             if (!imagesToDeleteFromStorage.includes(accommodation.thumbnailImage)) {
                  imagesToDeleteFromStorage.push(accommodation.thumbnailImage);
             }
@@ -278,6 +316,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     for (const urlToDelete of uniqueImagesToDelete) {
         try {
+            // Storage URLs include a path after /o/ that needs to be decoded for refFromURL
+            // e.g. https://firebasestorage.googleapis.com/v0/b/bucket/o/folder%2Fimage.jpg?alt=media...
+            // The path part is "folder%2Fimage.jpg"
             const imageRef = storageRef(storage, urlToDelete); 
             await deleteObject(imageRef);
             console.log(`Successfully deleted ${urlToDelete} from storage.`);
@@ -286,6 +327,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                 console.warn(`Image not found for deletion, possibly already deleted or URL mismatch: ${urlToDelete}`);
             } else {
                 console.error(`Failed to delete image ${urlToDelete} from storage:`, deleteError);
+                // Optionally, decide if this should halt the save process or just warn
             }
         }
     }
@@ -303,6 +345,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
         images: finalImageUrls,
+        // ownerId is not changed here, it's set on creation
+        // rating and reviewsCount are typically updated by other processes (e.g., reviews system)
     };
 
     try {
@@ -310,7 +354,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
-      form.reset(values); 
+      form.reset(values); // Reset form with the new saved values, making it not dirty
       onAccommodationUpdated(); 
 
     } catch (error) {
@@ -347,7 +391,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                 <FormLabel>Type</FormLabel>
                 <Select 
                   onValueChange={field.onChange} 
-                  value={field.value}  // Ensures Select displays current form value
+                  value={field.value} 
                   disabled={isSaving || isGeneratingDescription}
                 >
                   <FormControl>
@@ -405,7 +449,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
                   <Input 
                     type="number" 
                     {...field}
-                    // No explicit value={...} here, relying on {...field} to manage it for number inputs
                     disabled={isSaving || isGeneratingDescription} 
                   />
                 </FormControl>
@@ -507,5 +550,4 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
-
     
