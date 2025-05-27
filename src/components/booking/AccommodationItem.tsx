@@ -15,44 +15,52 @@ interface AccommodationItemProps {
 const parseImageForDisplay = (url?: string) => {
   const DEFAULT_IMAGE_SRC = "https://placehold.co/300x200.png";
   const DEFAULT_HINT = "accommodation thumbnail";
+  let isFirebaseStorageUrl = false;
 
   if (!url || typeof url !== 'string' || url.trim() === "") {
-    return { src: DEFAULT_IMAGE_SRC, hint: DEFAULT_HINT, isPlaceholder: true };
+    return { src: DEFAULT_IMAGE_SRC, hint: DEFAULT_HINT, isFirebaseStorageUrl, originalUrl: DEFAULT_IMAGE_SRC };
   }
 
-  let src = url;
+  isFirebaseStorageUrl = url.includes('firebasestorage.googleapis.com');
+  let displaySrc = url;
   let hint = DEFAULT_HINT;
-  let isPlaceholder = false;
 
-  try {
-    const urlObj = new URL(url);
-    src = urlObj.origin + urlObj.pathname; // Clean URL without query params for src
-    const hintParam = urlObj.searchParams.get('data-ai-hint');
-    if (hintParam) {
-      hint = hintParam.split(' ').slice(0, 2).join(' ');
-      isPlaceholder = true; // Assume URLs with data-ai-hint are placeholders
-    } else if (!url.includes('firebasestorage.googleapis.com')) {
-        // If it's not firebase storage and has no hint, it might be another placeholder type
-        isPlaceholder = true;
+  if (isFirebaseStorageUrl) {
+    // For Firebase URLs, we will use the original URL if unoptimized is true,
+    // as the token might be needed.
+    // The hint will be a default one as Firebase URLs don't typically embed hints.
+    hint = "resort image"; // Or a more generic hint
+  } else {
+    // For non-Firebase URLs (likely placeholders), try to parse and clean.
+    try {
+      const urlObj = new URL(url);
+      displaySrc = urlObj.origin + urlObj.pathname; // Clean URL without query params for src
+      const hintParam = urlObj.searchParams.get('data-ai-hint');
+      if (hintParam) {
+        hint = hintParam.split(' ').slice(0, 2).join(' ');
+      }
+    } catch (e) {
+      // If URL parsing fails (e.g., it's not a full URL like placehold.co), use the url as is.
+      // This case should be rare if data is clean.
+      displaySrc = url;
     }
-  } catch (e) {
-    // If URL parsing fails, it might be a relative path or malformed.
-    // Or it's a firebase storage URL without query params.
-    if (!url.includes('firebasestorage.googleapis.com') && !url.startsWith('blob:')) {
-      isPlaceholder = true;
-      // For robustness, if it's not a known type and parsing failed, use default.
-      // However, if it's a simple string path (which it shouldn't be here), we might want to keep it.
-      // For now, let's assume it's a full URL or a known placeholder pattern.
-    }
-     // if it's a firebase URL, src remains url, hint remains default.
   }
-  return { src, hint, isPlaceholder };
+  return { src: displaySrc, hint, isFirebaseStorageUrl, originalUrl: url };
 };
 
 
 export function AccommodationItem({ accommodation, onSelect, isSelected }: AccommodationItemProps) {
-  const { src: thumbnailUrl, hint: aiHint } = parseImageForDisplay(accommodation.thumbnailImage);
-  const isFirebaseStorageUrl = accommodation.thumbnailImage?.includes('firebasestorage.googleapis.com');
+  const { 
+    src: displaySrc, 
+    hint: aiHint, 
+    isFirebaseStorageUrl, 
+    originalUrl 
+  } = parseImageForDisplay(accommodation.thumbnailImage);
+
+  // Use originalUrl for Firebase if unoptimized, otherwise use the potentially cleaned displaySrc
+  const imageSrcForTag = isFirebaseStorageUrl ? originalUrl : displaySrc;
+  
+  // console.log(`[AccommodationItem] For ${accommodation.name}, Thumbnail: ${accommodation.thumbnailImage}, Using src: ${imageSrcForTag}, isFirebase: ${isFirebaseStorageUrl}`);
 
   return (
     <Card
@@ -65,15 +73,17 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
     >
       <CardContent className="p-0 md:flex">
         <div className="md:w-1/3 relative h-48 md:h-auto">
-          <Image
-            src={thumbnailUrl}
-            alt={accommodation.name}
-            layout="fill"
-            objectFit="cover"
-            className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
-            data-ai-hint={aiHint}
-            unoptimized={isFirebaseStorageUrl} // Add unoptimized for Firebase Storage URLs
-          />
+          {imageSrcForTag && (
+            <Image
+              src={imageSrcForTag}
+              alt={accommodation.name}
+              layout="fill"
+              objectFit="cover"
+              className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
+              data-ai-hint={aiHint}
+              unoptimized={isFirebaseStorageUrl} 
+            />
+          )}
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
           <h3 className="text-xl font-semibold text-primary-foreground hover:text-primary">{accommodation.name}</h3>
