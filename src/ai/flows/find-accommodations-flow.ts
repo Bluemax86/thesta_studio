@@ -14,7 +14,7 @@ import {z} from 'genkit';
 import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types';
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
-import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore'; 
+import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore';
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns';
 
@@ -54,7 +54,7 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
   }
   try {
     const datesToCheck = eachDayOfInterval({ start: startDate, end: endDate });
-    if (datesToCheck.length === 0) return true; 
+    if (datesToCheck.length === 0) return true;
 
     const availabilityDocsToFetch: Record<string, { year: number; month: number; daysInThisMonth: Set<string> }> = {};
     for (const date of datesToCheck) {
@@ -62,13 +62,13 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
       const month = getMonth(date) + 1; // date-fns month is 0-indexed, Firestore month 1-indexed
       const dayOfMonthStr = format(date, "dd");
       const docId = `${accommodationId}_${year}-${String(month).padStart(2, '0')}`;
-      
+
       if (!availabilityDocsToFetch[docId]) {
         availabilityDocsToFetch[docId] = { year, month, daysInThisMonth: new Set() };
       }
       availabilityDocsToFetch[docId].daysInThisMonth.add(dayOfMonthStr);
     }
-    
+
     const fetchedMonthlyData: Record<string, AvailabilityData | null> = {};
     for (const docId of Object.keys(availabilityDocsToFetch)) {
       const docSnap = await getDoc(doc(db, 'availability', docId));
@@ -80,19 +80,19 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         const monthData = fetchedMonthlyData[docId];
 
         if (!monthData) { // If monthData is null, means the doc doesn't exist, so all days in that month are available
-            continue; 
+            continue;
         }
 
         for (const dayStr of daysInThisMonth) {
             if (monthData.days && monthData.days[dayStr]) { // If dayStr exists in monthData.days, it's marked (unavailable)
-                console.log(`Day ${dayStr} in ${docId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
-                return false; 
+                console.log(`Day ${dayStr} in ${docId} for ${accommodationId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
+                return false;
             }
         }
     }
     return true; // All checked days were available
   } catch (error) {
-    console.error("Error in isDateRangeAvailable:", error);
+    console.error(`Error in isDateRangeAvailable for ${accommodationId}:`, error);
     return false; // Treat errors as unavailability for safety
   }
 }
@@ -105,10 +105,17 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     outputSchema: FindAccommodationsOutputSchema,
   },
   async (input) => {
-    const parsedOutput = await parseAccommodationRequest({ request: input.query });
+    let parsedOutput: ParseAccommodationRequestOutput | null = null;
+
+    if (input.query && input.query.trim() !== "") {
+      console.log(`[findAccommodationsFlow] Non-empty query received: "${input.query}". Calling parseAccommodationRequest.`);
+      parsedOutput = await parseAccommodationRequest({ request: input.query });
+    } else {
+      console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing.");
+    }
 
     const constraints: QueryConstraint[] = [];
-    if (parsedOutput.adults) {
+    if (parsedOutput?.adults) {
       const totalGuests = (parsedOutput.adults || 0) + (parsedOutput.children || 0);
       if (totalGuests > 0) {
         constraints.push(where('maxGuests', '>=', totalGuests));
@@ -116,12 +123,12 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
     // Add default ordering and limit
-    constraints.push(orderBy('name')); 
-    constraints.push(limit(10));      
+    constraints.push(orderBy('name'));
+    constraints.push(limit(10));
 
     const accommodationsRef = collection(db, 'accommodations');
     const firestoreQuery = query(accommodationsRef, ...constraints);
-    
+
     console.log('[findAccommodationsFlow] Executing Firestore query...');
     const querySnapshot = await getDocs(firestoreQuery);
     console.log(`[findAccommodationsFlow] Firestore query returned ${querySnapshot.docs.length} documents before date filtering.`);
@@ -132,10 +139,10 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
         ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
         : [];
-      
+
       return {
         id: docSnapshot.id,
-        ownerId: data.ownerId || '', // Fallback for ownerId
+        ownerId: data.ownerId || '',
         name: data.name,
         type: data.type as AccommodationType,
         location: data.location,
@@ -143,7 +150,8 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        description: data.description, 
+        title: data.title, // Using new 'title' field
+        description: data.description, // Using new 'description' field (was longDescription)
         thumbnailImage: data.thumbnailImage,
         images: data.images,
         amenities: mapStoredAmenities(storedAmenitiesFromDb),
@@ -151,7 +159,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     });
 
     // Date-based filtering using the new availability collection logic
-    if (parsedOutput.startDate && parsedOutput.endDate) {
+    if (parsedOutput?.startDate && parsedOutput?.endDate) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         const reqEnd = parseISO(parsedOutput.endDate);
@@ -169,7 +177,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       } catch (e) {
         console.error("Error processing start/end date for availability:", e);
       }
-    } else if (parsedOutput.startDate && parsedOutput.minDurationDays) {
+    } else if (parsedOutput?.startDate && parsedOutput?.minDurationDays) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         if (!isValid(reqStart) || isNaN(reqStart.getTime())) {
@@ -182,7 +190,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         for (const acc of results) {
           let foundSlot = false;
           for (let d = minDuration; d <= maxDuration; d++) {
-            const potentialEndDate = addDays(reqStart, d - 1); 
+            const potentialEndDate = addDays(reqStart, d - 1);
             if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
               foundSlot = true;
               break;
@@ -201,3 +209,4 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
+
