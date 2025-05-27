@@ -40,6 +40,10 @@ const ParseAccommodationRequestOutputSchema = z.object({
     .min(1)
     .optional()
     .describe('The maximum duration of stay in days.'),
+  amenities: z
+    .array(z.string())
+    .optional()
+    .describe('A list of amenities requested by the user (e.g., Pool, WiFi, Kitchen). Capitalize the first letter of each amenity.'),
 });
 export type ParseAccommodationRequestOutput = z.infer<typeof ParseAccommodationRequestOutputSchema>;
 
@@ -56,11 +60,13 @@ const prompt = ai.definePrompt({
   prompt: `You are an AI assistant designed to parse accommodation requests from natural language.
 
   Extract the number of adults, number of children, desired check-in date, desired check-out date,
-  minimum duration of stay in days, and maximum duration of stay in days from the following request.
+  minimum duration of stay in days, maximum duration of stay in days, and any mentioned amenities from the following request.
+  For amenities, list common terms like "Pool", "WiFi", "Kitchen", "Parking", "Air Conditioning", "Beach Access", "Gym", "Hot Tub". Capitalize the first letter of each amenity.
 
   Request: {{{request}}}
 
-  If any information is not explicitly provided, leave the corresponding output field empty.  Dates MUST be in ISO 8601 format (YYYY-MM-DD). Do not invent dates if they are not provided.
+  If any information is not explicitly provided, leave the corresponding output field empty. Dates MUST be in ISO 8601 format (YYYY-MM-DD). Do not invent dates if they are not provided.
+  Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
 `,
 });
 
@@ -79,7 +85,7 @@ const parseAccommodationRequestFlow = ai.defineFlow(
       try {
         console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
         const {output} = await prompt(input);
-        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}.`);
+        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Parsed amenities: ${JSON.stringify(output?.amenities)}`);
         return output!;
       } catch (error: any) {
         lastError = error;
@@ -102,4 +108,3 @@ const parseAccommodationRequestFlow = ai.defineFlow(
     throw lastError;
   }
 );
-

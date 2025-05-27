@@ -15,7 +15,6 @@ import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/t
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore';
-// import { mapStoredAmenities } from '@/lib/amenity-icons'; // No longer needed server-side here
 import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns';
 
 // Define Schemas
@@ -84,7 +83,8 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         }
 
         for (const dayStr of daysInThisMonth) {
-            if (monthData.days && monthData.days[dayStr]) { // If dayStr exists in monthData.days, it's marked (unavailable)
+            // If dayStr exists as a key in monthData.days, it's marked as unavailable
+            if (monthData.days && monthData.days[dayStr]) {
                 console.log(`Day ${dayStr} in ${docId} for ${accommodationId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
                 return false;
             }
@@ -110,6 +110,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     if (input.query && input.query.trim() !== "") {
       console.log(`[findAccommodationsFlow] Non-empty query received: "${input.query}". Calling parseAccommodationRequest.`);
       parsedOutput = await parseAccommodationRequest({ request: input.query });
+      console.log(`[findAccommodationsFlow] Parsed output: ${JSON.stringify(parsedOutput)}`);
     } else {
       console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing.");
     }
@@ -131,14 +132,13 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
 
     console.log('[findAccommodationsFlow] Executing Firestore query...');
     const querySnapshot = await getDocs(firestoreQuery);
-    console.log(`[findAccommodationsFlow] Firestore query returned ${querySnapshot.docs.length} documents before date filtering.`);
+    console.log(`[findAccommodationsFlow] Firestore query returned ${querySnapshot.docs.length} documents before date and amenity filtering.`);
 
 
     let results: Accommodation[] = querySnapshot.docs.map(docSnapshot => {
       const data = docSnapshot.data();
-      // Ensure amenities are in the format Array<{ name: string }> as stored in Firestore
       const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
-        ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item)) // Handle old string array format if present
+        ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
         : [];
 
       return {
@@ -155,11 +155,11 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         description: data.description, 
         thumbnailImage: data.thumbnailImage,
         images: data.images,
-        amenities: storedAmenitiesFromDb, // Pass the raw amenity names
+        amenities: storedAmenitiesFromDb,
       } as Accommodation;
     });
 
-    // Date-based filtering using the new availability collection logic
+    // Date-based filtering
     if (parsedOutput?.startDate && parsedOutput?.endDate) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
@@ -168,13 +168,14 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
             throw new Error("Invalid start or end date parsed.");
         }
 
-        const availableAccommodations: Accommodation[] = [];
+        const dateFilteredAccommodations: Accommodation[] = [];
         for (const acc of results) {
           if (await isDateRangeAvailable(acc.id, reqStart, reqEnd)) {
-            availableAccommodations.push(acc);
+            dateFilteredAccommodations.push(acc);
           }
         }
-        results = availableAccommodations;
+        results = dateFilteredAccommodations;
+        console.log(`[findAccommodationsFlow] After date filtering: ${results.length} accommodations.`);
       } catch (e) {
         console.error("Error processing start/end date for availability:", e);
       }
@@ -185,9 +186,9 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
             throw new Error("Invalid start date parsed for duration search.");
         }
         const minDuration = parsedOutput.minDurationDays;
-        const maxDuration = parsedOutput.maxDurationDays || minDuration; // Default max to min if not provided
+        const maxDuration = parsedOutput.maxDurationDays || minDuration; 
 
-        const availableAccommodations: Accommodation[] = [];
+        const dateFilteredAccommodations: Accommodation[] = [];
         for (const acc of results) {
           let foundSlot = false;
           for (let d = minDuration; d <= maxDuration; d++) {
@@ -198,16 +199,28 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
             }
           }
           if (foundSlot) {
-            availableAccommodations.push(acc);
+            dateFilteredAccommodations.push(acc);
           }
         }
-        results = availableAccommodations;
+        results = dateFilteredAccommodations;
+        console.log(`[findAccommodationsFlow] After duration-based date filtering: ${results.length} accommodations.`);
       } catch (e) {
         console.error("Error processing start date and duration for availability:", e);
       }
     }
+
+    // Amenity-based filtering
+    if (parsedOutput?.amenities && parsedOutput.amenities.length > 0) {
+      const requestedAmenitiesLower = parsedOutput.amenities.map(a => a.toLowerCase());
+      results = results.filter(acc => {
+        const accommodationAmenitiesLower = acc.amenities.map(am => am.name.toLowerCase());
+        return requestedAmenitiesLower.every(reqAm => accommodationAmenitiesLower.includes(reqAm));
+      });
+      console.log(`[findAccommodationsFlow] After amenity filtering for [${requestedAmenitiesLower.join(', ')}]: ${results.length} accommodations.`);
+    }
+
+
     console.log(`[findAccommodationsFlow] Returning ${results.length} accommodations after all filtering.`);
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
-
