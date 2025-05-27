@@ -7,7 +7,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { Accommodation, UserProfile } from "@/lib/types";
-import { type ParseAccommodationRequestOutput as ParsedRequest } from "@/ai/flows/parse-accommodation-request"; // Ensure this type is imported
+import { type ParseAccommodationRequestOutput as ParsedRequest } from "@/ai/flows/parse-accommodation-request";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ChatbotInterface } from "@/components/booking/ChatbotInterface";
 import { AccommodationListings } from "@/components/booking/AccommodationListings";
@@ -22,7 +22,8 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export default function HomePage() {
   const router = useRouter();
-  const [checkingAuth, setCheckingAuth] = useState(true); // For initial auth check and redirect
+  const [checkingAuth, setCheckingAuth] = useState(true); 
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
 
   const [selectedAccommodation, setSelectedAccommodation] = useState<Accommodation | null>(null);
   const [searchResults, setSearchResults] = useState<Accommodation[]>([]);
@@ -43,41 +44,46 @@ export default function HomePage() {
             const userProfile = profileDocSnap.data() as UserProfile;
             if (userProfile.role === 'admin') {
               router.replace('/admin/dashboard');
-              // Redirecting, no need to set checkingAuth to false here for this path
               return; 
             }
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
-          // Fall through to show homepage if error fetching profile
         }
       }
-      // If user is not admin, or no user, or error in profile fetching for admin check
       setCheckingAuth(false);
     });
 
     return () => unsubscribe();
   }, [router]);
 
-
   const handleSearch = async (query: string) => {
     setIsLoadingAiParse(true);
     setError(null);
-    setParsedRequest(null);
-    setSearchResults([]);
+    // Keep parsedRequest from previous searches if it's an empty query (initial load)
+    // or reset if it's a new user query
+    if (query) { 
+        setParsedRequest(null);
+    }
+    // Don't clear searchResults immediately for initial load, let new results replace them
+    // setSearchResults([]); 
 
     try {
       const result = await findAccommodations({ query });
       
-      setParsedRequest(result.parsedRequest);
+      // Only update parsedRequest if the query was not empty (i.e., user initiated search)
+      // or if the flow returns a non-null parsedRequest for an empty query.
+      if (query || result.parsedRequest) {
+          setParsedRequest(result.parsedRequest);
+      }
       setSearchResults(result.accommodations);
 
-      if (result.accommodations.length > 0) {
+      if (result.accommodations.length > 0 && query) { // Only toast for user searches
         toast({
           title: "Search Processed",
           description: `Found ${result.accommodations.length} accommodations. ${result.parsedRequest ? 'Parameters interpreted.' : ''}`,
         });
-      } else {
+      } else if (query && result.accommodations.length === 0) { // Only toast no results for user searches
          toast({
           title: "No Results",
           description: "No accommodations found matching your criteria. Try a different search.",
@@ -88,16 +94,46 @@ export default function HomePage() {
     } catch (err) {
       console.error("Error finding accommodations:", err);
       setError("Sorry, I couldn't process your request. Please try phrasing it differently or check the console for details.");
-      toast({
-        title: "Search Error",
-        description: "Could not process your search query.",
-        variant: "destructive",
-      });
-      setSearchResults([]);
+      if (query) { // Only toast error for user-initiated searches
+        toast({
+            title: "Search Error",
+            description: "Could not process your search query.",
+            variant: "destructive",
+        });
+      }
+      setSearchResults([]); // Clear results on error
     } finally {
       setIsLoadingAiParse(false);
+      if (!query) { // If it was an initial load (empty query)
+        setInitialLoadDone(true);
+      }
     }
   };
+  
+  // Effect for initial data load
+  useEffect(() => {
+    if (!checkingAuth && !initialLoadDone) {
+      // Only call if auth check is done and initial load hasn't happened
+      // And user is not an admin (admin would have been redirected)
+      const currentUser = auth.currentUser;
+      if (currentUser) {
+        // If user is logged in, check their role again quickly before fetching,
+        // although the main redirect effect should handle admins.
+        // This is a soft check to prevent flashing content if redirect is slow.
+        getDoc(doc(db, 'profiles', currentUser.uid)).then(profileSnap => {
+          if (!profileSnap.exists() || (profileSnap.data() as UserProfile).role !== 'admin') {
+            handleSearch(""); // Pass empty query for initial load
+          }
+        }).catch(() => {
+          handleSearch(""); // Proceed with initial load if profile check fails here
+        });
+      } else {
+        // No user logged in, proceed with initial load
+        handleSearch("");
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkingAuth, initialLoadDone]); // Removed handleSearch from deps
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -128,7 +164,7 @@ export default function HomePage() {
         <AppHeader />
         <div className="sticky top-16 z-30 bg-background/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="container mx-auto px-4 py-4">
-            <ChatbotInterface onSearch={handleSearch} isLoading={isLoadingAiParse} />
+            <ChatbotInterface onSearch={handleSearch} isLoading={isLoadingAiParse && !!parsedRequest} />
           </div>
         </div>
 
@@ -167,7 +203,7 @@ export default function HomePage() {
                 accommodations={searchResults}
                 onSelectAccommodation={handleSelectAccommodation}
                 selectedAccommodationId={selectedAccommodation?.id}
-                isLoading={isLoadingAiParse}
+                isLoading={isLoadingAiParse && !initialLoadDone} // Show skeletons only during very first load
               />
             </div>
 

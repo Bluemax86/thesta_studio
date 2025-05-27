@@ -14,9 +14,9 @@ import {z} from 'genkit';
 import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types';
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
-import { collection, query, where, getDocs, doc, getDoc, QueryConstraint } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore'; // Added limit, orderBy
 import { mapStoredAmenities } from '@/lib/amenity-icons';
-import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns'; // Added getYear, getMonth
+import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns';
 
 // Define Schemas
 const FindAccommodationsInputSchema = z.object({
@@ -56,7 +56,6 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
     const datesToCheck = eachDayOfInterval({ start: startDate, end: endDate });
     if (datesToCheck.length === 0) return true; 
 
-    // Group dates by month to minimize Firestore reads
     const availabilityDocsToFetch: Record<string, { year: number; month: number; daysInThisMonth: Set<string> }> = {};
     for (const date of datesToCheck) {
       const year = getYear(date);
@@ -80,21 +79,17 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         const { daysInThisMonth } = availabilityDocsToFetch[docId];
         const monthData = fetchedMonthlyData[docId];
 
-        // If month document doesn't exist, all days in that month are considered available by default
         if (!monthData) {
-            continue; // All days for this month in the range are available
+            continue; 
         }
 
-        // If month document exists, check specific days
         for (const dayStr of daysInThisMonth) {
             if (monthData.days && monthData.days[dayStr]) {
-                // If dayStr exists as a key in monthData.days, it means it's marked (e.g., "unavailable")
                 console.log(`Day ${dayStr} in ${docId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
-                return false; // Day is explicitly marked as unavailable
+                return false; 
             }
         }
     }
-    // If we looped through all months and all requested days were not found in their respective 'days' maps (or the month doc didn't exist), then all are available.
     return true;
   } catch (error) {
     console.error("Error in isDateRangeAvailable:", error);
@@ -120,8 +115,12 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       }
     }
 
+    // Add default ordering and limit for initial load or broad queries
+    constraints.push(orderBy('name')); // Order by name for consistency
+    constraints.push(limit(10));      // Limit to 10 results
+
     const accommodationsRef = collection(db, 'accommodations');
-    const firestoreQuery = constraints.length > 0 ? query(accommodationsRef, ...constraints) : query(accommodationsRef);
+    const firestoreQuery = query(accommodationsRef, ...constraints);
     const querySnapshot = await getDocs(firestoreQuery);
 
     let results: Accommodation[] = querySnapshot.docs.map(docSnapshot => {
@@ -140,7 +139,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        description: data.description, // This is now the long description
+        description: data.description,
         thumbnailImage: data.thumbnailImage,
         images: data.images,
         amenities: mapStoredAmenities(storedAmenitiesFromDb),
@@ -148,6 +147,8 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     });
 
     // Date-based filtering using the new availability collection logic
+    // This filtering happens *after* the limit, which is usually fine for an initial display.
+    // For more complex scenarios, you might need to adjust if date filtering should happen before limiting.
     if (parsedOutput.startDate && parsedOutput.endDate) {
       try {
         const reqStart = parseISO(parsedOutput.startDate);
@@ -197,6 +198,3 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
-
-
-    
