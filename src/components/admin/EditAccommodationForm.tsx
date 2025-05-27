@@ -75,9 +75,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       bedrooms: Number(accommodation.bedrooms ?? 0),
       maxGuests: Number(accommodation.maxGuests) || 1,
       amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
-      descriptionPrompt: "", 
+      descriptionPrompt: "",
       description: accommodation.description || "",
-    } : { // Fallback if accommodation is somehow not ready initially
+    } : {
       name: "",
       type: ACCOMMODATION_TYPES[0],
       location: "",
@@ -90,54 +90,53 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     },
   });
   
-  const resetFormAndImageState = useCallback((accData: Accommodation) => {
-    form.reset({
-      name: accData.name || "",
-      type: (accData.type && ACCOMMODATION_TYPES.includes(accData.type as AccommodationType))
-            ? accData.type as AccommodationType
-            : ACCOMMODATION_TYPES[0],
-      location: accData.location || "",
-      pricePerNight: Number(accData.pricePerNight) || 0,
-      bedrooms: Number(accData.bedrooms ?? 0),
-      maxGuests: Number(accData.maxGuests) || 1,
-      amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
-      descriptionPrompt: form.getValues().descriptionPrompt || "", // Preserve user input for prompt if dirty
-      description: accData.description || "",
-    });
-
-    const initialItems: StagedImageItem[] = [];
-    let newPrimaryId: string | null = null;
-    const initialImageUrls = accData.images || [];
-    const initialThumbnail = accData.thumbnailImage;
-
-    initialImageUrls.forEach(url => {
-        if (url) {
-            const id = Math.random().toString(36).substr(2, 9); 
-            initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
-            if (url === initialThumbnail && !newPrimaryId) {
-                newPrimaryId = id;
-            }
-        }
-    });
-    if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
-        const id = Math.random().toString(36).substr(2, 9);
-        initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
-        newPrimaryId = id;
-    }
-    if (!newPrimaryId && initialItems.length > 0) {
-        newPrimaryId = initialItems[0].id;
-    }
-    setCurrentStagedItems(initialItems);
-    setCurrentPrimaryImageId(newPrimaryId);
-
-  }, [form]);
-
   useEffect(() => {
     if (accommodation) {
-      resetFormAndImageState(accommodation);
+      console.log(`[EditForm] useEffect for prop change. Accommodation ID: ${accommodation.id}, Bedrooms from prop: ${accommodation.bedrooms}`);
+      const formValuesToReset = {
+        name: accommodation.name || "",
+        type: (accommodation.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType))
+              ? accommodation.type as AccommodationType
+              : ACCOMMODATION_TYPES[0],
+        location: accommodation.location || "",
+        pricePerNight: Number(accommodation.pricePerNight) || 0,
+        bedrooms: Number(accommodation.bedrooms ?? 0),
+        maxGuests: Number(accommodation.maxGuests) || 1,
+        amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
+        // Preserve descriptionPrompt if user was typing, otherwise use "" or what's in accommodation (if it existed there)
+        descriptionPrompt: form.getValues().descriptionPrompt && form.formState.dirtyFields.descriptionPrompt ? form.getValues().descriptionPrompt : "",
+        description: accommodation.description || "",
+      };
+      form.reset(formValuesToReset);
+      console.log(`[EditForm] Form reset with values. Bedrooms in form state after reset: ${form.getValues().bedrooms}`);
+
+      // Reset image state based on the (potentially updated) accommodation prop
+      const initialItems: StagedImageItem[] = [];
+      let newPrimaryId: string | null = null;
+      const initialImageUrls = accommodation.images || [];
+      const initialThumbnail = accommodation.thumbnailImage;
+
+      initialImageUrls.forEach(url => {
+          if (url) {
+              const id = Math.random().toString(36).substr(2, 9);
+              initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
+              if (url === initialThumbnail && !newPrimaryId) {
+                  newPrimaryId = id;
+              }
+          }
+      });
+      if (!newPrimaryId && initialThumbnail && !initialItems.find(item => item.originalUrl === initialThumbnail)) {
+          const id = Math.random().toString(36).substr(2, 9);
+          initialItems.unshift({ id, previewUrl: initialThumbnail, originalUrl: initialThumbnail, isNew: false, file: undefined });
+          newPrimaryId = id;
+      }
+      if (!newPrimaryId && initialItems.length > 0) {
+          newPrimaryId = initialItems[0].id;
+      }
+      setCurrentStagedItems(initialItems);
+      setCurrentPrimaryImageId(newPrimaryId);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accommodation]); // Only react to accommodation prop changes for resetting
+  }, [accommodation, form]);
 
 
   const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
@@ -194,6 +193,10 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         return;
     }
     setIsSaving(true);
+    console.log("[EditForm] onSubmit called. Form values:", values);
+    console.log("[EditForm] Current staged items:", currentStagedItems);
+    console.log("[EditForm] Current primary image ID:", currentPrimaryImageId);
+
 
     let finalThumbnailUrl: string = accommodation.thumbnailImage || ''; 
     const finalImageUrls: string[] = [];
@@ -251,7 +254,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     
     if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { 
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
-        finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+        if (!finalThumbnailUrl || finalThumbnailUrl === 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
+          finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
+        }
     } else if (finalImageUrls.length === 0 && finalThumbnailUrl && finalThumbnailUrl !== 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
         finalImageUrls.push(finalThumbnailUrl);
     } else if (finalImageUrls.length === 0) { 
@@ -283,7 +288,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     for (const urlToDelete of uniqueImagesToDelete) {
         try {
-            if (urlToDelete.includes('placehold.co')) continue; // Do not attempt to delete placeholders
+            if (urlToDelete.includes('placehold.co')) continue; 
             const imageRef = storageRef(storage, urlToDelete); 
             await deleteObject(imageRef);
         } catch (deleteError: any) {
@@ -309,14 +314,14 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         thumbnailImage: finalThumbnailUrl,
         images: finalImageUrls,
     };
+    console.log("[EditForm] Data to update in Firestore:", updatedAccommodationData);
 
     try {
       const accommodationDocRef = doc(db, "accommodations", accommodation.id);
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
-      form.reset(values); 
-      // The `accommodation` prop will update via onSnapshot, which will trigger the useEffect to reset images
+      form.reset(values); // Reset form with the newly saved values, also resets dirty state
       onAccommodationUpdated(); 
 
     } catch (error) {
@@ -327,6 +332,51 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     }
   }
   
+  const handleReset = () => {
+    if (accommodation) {
+      console.log(`[EditForm] Reset Changes button clicked. Bedrooms from prop: ${accommodation.bedrooms}`);
+      const formValuesToReset = {
+        name: accommodation.name || "",
+        type: (accommodation.type && ACCOMMODATION_TYPES.includes(accommodation.type as AccommodationType))
+              ? accommodation.type as AccommodationType
+              : ACCOMMODATION_TYPES[0],
+        location: accommodation.location || "",
+        pricePerNight: Number(accommodation.pricePerNight) || 0,
+        bedrooms: Number(accommodation.bedrooms ?? 0),
+        maxGuests: Number(accommodation.maxGuests) || 1,
+        amenities: accommodation.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
+        descriptionPrompt: "", // Always reset prompt
+        description: accommodation.description || "",
+      };
+      form.reset(formValuesToReset);
+      console.log(`[EditForm] Form reset by button. Bedrooms in form state after reset: ${form.getValues().bedrooms}`);
+
+      // Reset image state
+      const initialItems: StagedImageItem[] = [];
+      let newPrimaryId: string | null = null;
+      (accommodation.images || []).forEach(url => {
+        if (url) {
+          const id = Math.random().toString(36).substr(2, 9);
+          initialItems.push({ id, previewUrl: url, originalUrl: url, isNew: false, file: undefined });
+          if (url === accommodation.thumbnailImage && !newPrimaryId) {
+            newPrimaryId = id;
+          }
+        }
+      });
+      if (!newPrimaryId && accommodation.thumbnailImage && !initialItems.find(item => item.originalUrl === accommodation.thumbnailImage)) {
+        const id = Math.random().toString(36).substr(2, 9);
+        initialItems.unshift({ id, previewUrl: accommodation.thumbnailImage, originalUrl: accommodation.thumbnailImage, isNew: false, file: undefined });
+        newPrimaryId = id;
+      }
+      if (!newPrimaryId && initialItems.length > 0) {
+        newPrimaryId = initialItems[0].id;
+      }
+      setCurrentStagedItems(initialItems);
+      setCurrentPrimaryImageId(newPrimaryId);
+    }
+  };
+
+
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 py-4 px-1">
@@ -492,11 +542,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         />
         
         <div className="flex justify-end gap-2 pt-4">
-          <Button type="button" variant="outline" onClick={() => {
-            if (accommodation) { 
-                resetFormAndImageState(accommodation);
-            }
-          }} disabled={isSaving || isGeneratingDescription}>
+          <Button type="button" variant="outline" onClick={handleReset} disabled={isSaving || isGeneratingDescription}>
             Reset Changes
           </Button>
           <Button 
@@ -512,5 +558,5 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   );
 }
     
-
+ 
     
