@@ -41,7 +41,6 @@ const formSchema = z.object({
   pricePerNight: z.coerce.number().min(1, { message: "Price must be at least 1." }),
   bedrooms: z.coerce.number().int().min(0, { message: "Bedrooms must be 0 or more." }),
   maxGuests: z.coerce.number().int().min(1, { message: "Max guests must be at least 1." }),
-  title: z.string().min(5, { message: "Title must be at least 5 characters." }).max(100, { message: "Title cannot exceed 100 characters." }),
   amenities: z.string().min(1, {message: "Please list at least one amenity."}),
   descriptionPrompt: z.string().optional(),
   description: z.string().min(20, { message: "Description must be at least 20 characters." }),
@@ -73,7 +72,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       pricePerNight: accommodation?.pricePerNight || 0,
       bedrooms: accommodation?.bedrooms ?? 1,
       maxGuests: accommodation?.maxGuests || 1,
-      title: accommodation?.title || "",
       amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
       description: accommodation?.description || "",
@@ -81,7 +79,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
   });
   
   const resetFormAndImages = useCallback((accData: Accommodation) => {
-    let effectiveType = ACCOMMODATION_TYPES[0];
+    let effectiveType: AccommodationType = ACCOMMODATION_TYPES[0];
     if (accData.type && ACCOMMODATION_TYPES.includes(accData.type as AccommodationType)) {
         effectiveType = accData.type as AccommodationType;
     }
@@ -93,7 +91,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       pricePerNight: accData.pricePerNight || 0,
       bedrooms: accData.bedrooms ?? 1,
       maxGuests: accData.maxGuests || 1,
-      title: accData.title || "",
       amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
       description: accData.description || "",
@@ -280,14 +277,13 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
     
-    const updatedAccommodationData: Partial<Accommodation> = {
+    const updatedAccommodationData: Partial<Omit<Accommodation, 'id' | 'title'>> = {
         name: values.name,
         type: values.type,
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         bedrooms: Number(values.bedrooms),
         maxGuests: Number(values.maxGuests),
-        title: values.title,
         description: values.description,
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
@@ -413,20 +409,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             maxImages={15}
         />
         
-        <FormField
-          control={form.control}
-          name="title"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Short Title / Tagline</FormLabel>
-              <FormControl>
-                <Input {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
         <FormField
           control={form.control}
           name="amenities"
