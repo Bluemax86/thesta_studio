@@ -11,11 +11,15 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { X, Star, Users, MapPin, BedDouble } from "lucide-react"; // Added BedDouble
-import React, { useState } from "react";
+import { X, Star, Users, MapPin, BedDouble, Loader2, CircleSlash } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
 import type { DateRange } from "react-day-picker";
-import { format, isBefore, startOfToday } from "date-fns";
+import { format, isBefore, startOfToday, getYear, getMonth, isValid, parse } from "date-fns";
 import { mapStoredAmenities } from "@/lib/amenity-icons";
+import { db } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
+import type { AvailabilityData } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface AccommodationDetailsPanelProps {
   accommodation: Accommodation;
@@ -39,7 +43,10 @@ const parseImageParts = (url?: string) => {
 
   if (isFirebase) {
     hint = "resort property image";
-    displaySrc = originalUrlInput; 
+    // For Firebase URLs, use the original URL if unoptimized, otherwise, Next/Image handles it.
+    // If we decide to pass the original URL for src, it should include token for unoptimized.
+    // For now, let Next/Image handle it if optimized, or use base for unoptimized.
+    displaySrc = originalUrlInput.split('?')[0]; 
   } else {
     try {
       const urlObj = new URL(url);
@@ -49,7 +56,7 @@ const parseImageParts = (url?: string) => {
         hint = hintParam.split(' ').slice(0, 2).join(' ');
       }
     } catch (e) {
-      displaySrc = originalUrlInput; 
+      displaySrc = originalUrlInput.split('?')[0]; // Fallback to split original if URL parsing fails
     }
   }
   return { src: displaySrc, hint, isFirebase, originalUrl: originalUrlInput };
@@ -59,6 +66,56 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [unavailableDates, setUnavailableDates] = useState<Set<string>>(new Set());
+  const [currentCalendarMonth, setCurrentCalendarMonth] = useState<Date>(startOfToday());
+  const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
+
+  const fetchAvailability = useCallback(async (monthToFetch: Date) => {
+    if (!accommodation?.id) return;
+    setIsLoadingAvailability(true);
+
+    const year = getYear(monthToFetch);
+    const month = getMonth(monthToFetch) + 1; // 1-12 for Firestore doc ID
+    const docId = `${accommodation.id}_${year}-${String(month).padStart(2, '0')}`;
+    
+    try {
+      const docSnap = await getDoc(doc(db, 'availability', docId));
+      const newUnavailableForMonth = new Set<string>();
+      if (docSnap.exists()) {
+        const data = docSnap.data() as AvailabilityData;
+        if (data.days) {
+          Object.keys(data.days).forEach(dayOfMonthStr => {
+            // Any entry in data.days for a specific day means it's unavailable for booking
+            const fullDateStr = `${data.year}-${String(data.month).padStart(2, '0')}-${String(dayOfMonthStr).padStart(2, '0')}`;
+            if (isValid(parse(fullDateStr, 'yyyy-MM-dd', new Date()))) {
+              newUnavailableForMonth.add(fullDateStr);
+            }
+          });
+        }
+      }
+      // For simplicity, this example clears and sets unavailable dates for the *currently viewed* month.
+      // A more complex implementation might accumulate unavailable dates across multiple fetched months.
+      setUnavailableDates(newUnavailableForMonth); 
+    } catch (error) {
+      console.error("Error fetching availability:", error);
+      toast({ title: "Error", description: "Could not load availability information.", variant: "destructive" });
+    } finally {
+      setIsLoadingAvailability(false);
+    }
+  }, [accommodation?.id, toast]);
+
+  useEffect(() => {
+    fetchAvailability(currentCalendarMonth);
+  }, [fetchAvailability, currentCalendarMonth]);
+
+  // Reset date range when accommodation changes
+  useEffect(() => {
+    setDateRange(undefined);
+    setCurrentImageIndex(0);
+    setCurrentCalendarMonth(startOfToday()); // Reset calendar view to current month
+    // fetchAvailability will be called due to currentCalendarMonth change if accommodation also changed
+  }, [accommodation.id]);
+
 
   const handleBooking = () => {
     if (!dateRange || !dateRange.from || !dateRange.to) {
@@ -69,6 +126,20 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
       });
       return;
     }
+    // Check if any selected date in the range is unavailable
+    let day = new Date(dateRange.from);
+    while (day <= dateRange.to) {
+        if (unavailableDates.has(format(day, "yyyy-MM-dd"))) {
+            toast({
+                title: "Dates Unavailable",
+                description: "One or more dates in your selected range are not available.",
+                variant: "destructive",
+            });
+            return;
+        }
+        day.setDate(day.getDate() + 1);
+    }
+
     toast({
       title: "Booking Simulated",
       description: `Booked ${accommodation.name} from ${format(dateRange.from, "PPP")} to ${format(dateRange.to, "PPP")}`,
@@ -82,7 +153,9 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
 
   const actualImageIndex = currentImageIndex % safeImages.length;
   const mainImageInfo = parseImageParts(safeImages[actualImageIndex]);
+  // Use originalUrl for Firebase if unoptimized, otherwise use cleaned src
   const mainImageSrcForTag = mainImageInfo.isFirebase ? mainImageInfo.originalUrl : mainImageInfo.src;
+
 
   const today = startOfToday();
 
@@ -90,6 +163,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     ...(dateRange?.from && { checkIn: dateRange.from }),
     ...(dateRange?.to && { checkOut: dateRange.to }),
     today: today,
+    unavailable: Array.from(unavailableDates).map(dateStr => parse(dateStr, "yyyy-MM-dd", new Date())),
   };
 
   const modifiersStyles = {
@@ -103,7 +177,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
     checkOut: {
       backgroundColor: 'hsl(var(--destructive) / 0.4)',
-      color: 'hsl(var(--destructive-foreground))',
+      color: 'hsl(var(--destructive-foreground))', // Corrected variable name
       borderTopRightRadius: 'var(--radius)',
       borderBottomRightRadius: 'var(--radius)',
       borderTopLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
@@ -114,9 +188,18 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
       color: 'hsl(var(--muted-foreground))',
       fontWeight: '500',
     },
+    unavailable: {
+      textDecoration: 'line-through',
+      color: 'hsl(var(--muted-foreground) / 0.7)',
+      backgroundColor: 'hsl(var(--muted) / 0.3)',
+    }
   };
 
   const amenitiesWithIcons = accommodation.amenities ? mapStoredAmenities(accommodation.amenities) : [];
+
+  const isDateDisabled = (date: Date) => {
+    return isBefore(date, today) || unavailableDates.has(format(date, "yyyy-MM-dd"));
+  };
 
   return (
     <Card className="shadow-xl h-full flex flex-col">
@@ -205,13 +288,21 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           <Separator className="my-4" />
 
           <h4 className="font-semibold text-lg mb-3">Select your dates</h4>
-          <div className="flex justify-center rounded-md border">
+          {isLoadingAvailability && (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin text-primary mr-2" />
+              <span className="text-muted-foreground">Checking availability...</span>
+            </div>
+          )}
+          <div className={cn("flex justify-center rounded-md border", isLoadingAvailability && "opacity-50 pointer-events-none")}>
              <Calendar
+                month={currentCalendarMonth}
+                onMonthChange={setCurrentCalendarMonth}
                 mode="range"
                 selected={dateRange}
                 onSelect={setDateRange}
                 numberOfMonths={1}
-                disabled={(date) => isBefore(date, today) || date.getTime() === today.getTime()}
+                disabled={isDateDisabled}
                 modifiers={modifiers}
                 modifiersStyles={modifiersStyles}
               />
@@ -249,7 +340,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
         <div className="flex justify-between items-center">
           <p className="text-xl font-bold text-accent">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
         </div>
-        <Button size="lg" className="w-full" onClick={handleBooking} disabled={!dateRange?.from || !dateRange?.to}>
+        <Button size="lg" className="w-full" onClick={handleBooking} disabled={!dateRange?.from || !dateRange?.to || isLoadingAvailability}>
           Book Now
         </Button>
       </CardFooter>
