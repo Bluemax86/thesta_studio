@@ -27,7 +27,7 @@ export function ChatbotInterface({ onSearch, isLoading }: ChatbotInterfaceProps)
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Prompt sample: 'Show me villas for 2 people in April for 7 days'"
+        placeholder="Sample prompt: 'Show me villas for 2 people in April for 7 days'"
         className="flex-grow text-base"
         aria-label="Accommodation search query"
       />
