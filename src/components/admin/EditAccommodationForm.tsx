@@ -34,11 +34,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-// Re-define StagedImageItem locally if it's slightly different or to avoid prop drilling if not needed globally
-// For consistency, if ImageUploadArea exports its type, we should use that.
-// Assuming ImageUploadArea now exports its StagedImageItem type
-// import { ImageUploadArea, type StagedImageItem } from "./ImageUploadArea";
-// If not, we can use the global one if it matches. For now, let's use the global one.
 type StagedImageItem = GlobalStagedImageItem;
 
 
@@ -78,7 +73,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             : ACCOMMODATION_TYPES[0],
       location: accommodation?.location || "",
       pricePerNight: accommodation?.pricePerNight || 0,
-      bedrooms: accommodation?.bedrooms ?? 0,
+      bedrooms: Number(accommodation?.bedrooms ?? 0),
       maxGuests: accommodation?.maxGuests || 1,
       amenities: accommodation?.amenities ? accommodation.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
@@ -98,9 +93,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       name: accData.name || "",
       type: effectiveType,
       location: accData.location || "",
-      pricePerNight: accData.pricePerNight || 0,
-      bedrooms: accData.bedrooms ?? 0,
-      maxGuests: accData.maxGuests || 1,
+      pricePerNight: Number(accData.pricePerNight) || 0,
+      bedrooms: Number(accData.bedrooms ?? 0),
+      maxGuests: Number(accData.maxGuests) || 1,
       amenities: accData.amenities ? accData.amenities.map(a => a.name).join(', ') : "",
       descriptionPrompt: "", 
       description: accData.description || "",
@@ -248,12 +243,10 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         }
     });
     
-    if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { // If all images were removed
+    if (finalImageUrls.length === 0 && currentStagedItems.length === 0) { 
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
         finalThumbnailUrl = 'https://placehold.co/300x200.png?data-ai-hint=placeholder';
     } else if (finalImageUrls.length === 0 && finalThumbnailUrl && finalThumbnailUrl !== 'https://placehold.co/300x200.png?data-ai-hint=placeholder') {
-        // This case is unlikely if finalThumbnailUrl logic above is correct
-        // but as a fallback if only a thumbnail exists and no other images.
         finalImageUrls.push(finalThumbnailUrl);
     } else if (finalImageUrls.length === 0) {
         finalImageUrls.push('https://placehold.co/600x400.png?data-ai-hint=placeholder view');
@@ -299,9 +292,9 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
 
     const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
     
-    const updatedAccommodationData = { // Removed type Omit<...> as we are constructing a new object
+    const updatedAccommodationData = { 
         name: values.name,
-        type: values.type as AccommodationType, // Ensure type is AccommodationType
+        type: values.type as AccommodationType, 
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         bedrooms: Number(values.bedrooms),
@@ -310,7 +303,6 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
         amenities: amenitiesArray,
         thumbnailImage: finalThumbnailUrl,
         images: finalImageUrls,
-        // ownerId, rating, reviewsCount are not updated here, they are set on creation or by other processes
     };
 
     try {
@@ -318,8 +310,8 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
       await updateDoc(accommodationDocRef, updatedAccommodationData);
       
       toast({ title: "Accommodation Updated", description: `${values.name} has been successfully updated.` });
+      form.reset(values); 
       onAccommodationUpdated(); 
-      form.reset(values); // Reset form with the new values, also resets isDirty
 
     } catch (error) {
       console.error("Error updating accommodation:", error);
@@ -353,7 +345,11 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Type</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value || ACCOMMODATION_TYPES[0]} disabled={isSaving || isGeneratingDescription}>
+                <Select 
+                  onValueChange={field.onChange} 
+                  value={field.value}  // Ensures Select displays current form value
+                  disabled={isSaving || isGeneratingDescription}
+                >
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Select an accommodation type" />
@@ -393,7 +389,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
               <FormItem>
                 <FormLabel>Price Per Night ($)</FormLabel>
                 <FormControl>
-                  <Input type="number" {...field} value={field.value || 0} disabled={isSaving || isGeneratingDescription} />
+                  <Input type="number" {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -406,7 +402,12 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
               <FormItem>
                 <FormLabel>Bedrooms</FormLabel>
                 <FormControl>
-                  <Input type="number" {...field} value={field.value ?? 0} disabled={isSaving || isGeneratingDescription} />
+                  <Input 
+                    type="number" 
+                    {...field}
+                    // No explicit value={...} here, relying on {...field} to manage it for number inputs
+                    disabled={isSaving || isGeneratingDescription} 
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -419,7 +420,7 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
               <FormItem>
                 <FormLabel>Max Guests</FormLabel>
                 <FormControl>
-                  <Input type="number" {...field} value={field.value || 1} disabled={isSaving || isGeneratingDescription} />
+                  <Input type="number" {...field} value={field.value || ""} disabled={isSaving || isGeneratingDescription} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -506,3 +507,5 @@ export function EditAccommodationForm({ accommodation, onAccommodationUpdated }:
     </Form>
   );
 }
+
+    
