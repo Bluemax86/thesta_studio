@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -69,8 +70,36 @@ const parseAccommodationRequestFlow = ai.defineFlow(
     inputSchema: ParseAccommodationRequestInputSchema,
     outputSchema: ParseAccommodationRequestOutputSchema,
   },
-  async input => {
-    const {output} = await prompt(input);
-    return output!;
+  async (input) => {
+    const MAX_RETRIES = 2; // Total 3 attempts (1 initial + 2 retries)
+    const RETRY_DELAY_MS = 1500;
+    let lastError: any = null;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
+        const {output} = await prompt(input);
+        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}.`);
+        return output!;
+      } catch (error: any) {
+        lastError = error;
+        if (error.message && error.message.includes("503 Service Unavailable")) {
+          if (attempt < MAX_RETRIES) {
+            console.warn(`[parseAccommodationRequestFlow] AI model overloaded (503). Retrying in ${RETRY_DELAY_MS / 1000}s (Attempt ${attempt + 1}/${MAX_RETRIES + 1})...`);
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1) )); // Increasing delay
+          } else {
+            console.error(`[parseAccommodationRequestFlow] AI model overloaded (503). Max retries reached. Error: ${error.message}`);
+            break; 
+          }
+        } else {
+          console.error(`[parseAccommodationRequestFlow] Non-retryable error during AI call: ${error.message}`);
+          throw error;
+        }
+      }
+    }
+    // If loop finishes due to max retries on 503, throw the last captured error
+    console.error(`[parseAccommodationRequestFlow] Throwing last error after retries: ${lastError.message}`);
+    throw lastError;
   }
 );
+
