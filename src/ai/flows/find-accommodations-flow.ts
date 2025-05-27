@@ -15,7 +15,7 @@ import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/t
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore';
-import { mapStoredAmenities } from '@/lib/amenity-icons';
+// import { mapStoredAmenities } from '@/lib/amenity-icons'; // No longer needed server-side here
 import { parseISO, format, addDays, eachDayOfInterval, isValid, getYear, getMonth } from 'date-fns';
 
 // Define Schemas
@@ -136,8 +136,9 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
 
     let results: Accommodation[] = querySnapshot.docs.map(docSnapshot => {
       const data = docSnapshot.data();
+      // Ensure amenities are in the format Array<{ name: string }> as stored in Firestore
       const storedAmenitiesFromDb: Array<{ name: string }> = Array.isArray(data.amenities)
-        ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item))
+        ? data.amenities.map((item: any) => (typeof item === 'string' ? { name: item } : item)) // Handle old string array format if present
         : [];
 
       return {
@@ -150,11 +151,11 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
-        title: data.title, // Using new 'title' field
-        description: data.description, // Using new 'description' field (was longDescription)
+        title: data.title, 
+        description: data.description, 
         thumbnailImage: data.thumbnailImage,
         images: data.images,
-        amenities: mapStoredAmenities(storedAmenitiesFromDb),
+        amenities: storedAmenitiesFromDb, // Pass the raw amenity names
       } as Accommodation;
     });
 

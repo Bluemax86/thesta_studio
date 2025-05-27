@@ -11,10 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { X, Star, Users, MapPin } from "lucide-react";
+import { X, Star, Users, MapPin, Leaf } from "lucide-react"; // Added Leaf for default icon
 import React, { useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { format, isBefore, startOfToday } from "date-fns";
+import { mapStoredAmenities } from "@/lib/amenity-icons"; // Import the mapping function
 
 interface AccommodationDetailsPanelProps {
   accommodation: Accommodation;
@@ -95,6 +96,9 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
   };
   
+  // Map stored amenity names to Amenity objects with icons, client-side
+  const amenitiesWithIcons = accommodation.amenities ? mapStoredAmenities(accommodation.amenities) : [];
+
   return (
     <Card className="shadow-xl h-full flex flex-col">
       <CardHeader className="relative">
@@ -162,7 +166,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
           
           <h4 className="font-semibold text-lg mb-3">What this place offers</h4>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-2 mb-4 text-sm">
-            {accommodation.amenities.map((amenity) => (
+            {amenitiesWithIcons.map((amenity) => (
               <li key={amenity.name} className="flex items-center gap-2">
                 <amenity.icon className="w-5 h-5 text-primary" /> 
                 <span>{amenity.name}</span>
