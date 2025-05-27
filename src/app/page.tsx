@@ -60,30 +60,33 @@ export default function HomePage() {
   const handleSearch = async (query: string) => {
     setIsLoadingAiParse(true);
     setError(null);
-    // Keep parsedRequest from previous searches if it's an empty query (initial load)
-    // or reset if it's a new user query
-    if (query) { 
-        setParsedRequest(null);
+
+    if (query) { // User-initiated search
+      setParsedRequest(null); // Clear previous parsed results for a new search
     }
-    // Don't clear searchResults immediately for initial load, let new results replace them
-    // setSearchResults([]); 
 
     try {
       const result = await findAccommodations({ query });
-      
-      // Only update parsedRequest if the query was not empty (i.e., user initiated search)
-      // or if the flow returns a non-null parsedRequest for an empty query.
-      if (query || result.parsedRequest) {
-          setParsedRequest(result.parsedRequest);
-      }
-      setSearchResults(result.accommodations);
+      const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest } = result;
 
-      if (result.accommodations.length > 0 && query) { // Only toast for user searches
+      if (!query) { // Initial load or empty query triggered programmatically
+        if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== "")) {
+          setParsedRequest(flowParsedRequest);
+        } else {
+          setParsedRequest(null); // Ensure no "interpreted params" show if AI returns nothing meaningful
+        }
+      } else { // User-initiated search with a query string
+        setParsedRequest(flowParsedRequest);
+      }
+      
+      setSearchResults(fetchedAccommodations);
+
+      if (query && fetchedAccommodations.length > 0) {
         toast({
           title: "Search Processed",
-          description: `Found ${result.accommodations.length} accommodations. ${result.parsedRequest ? 'Parameters interpreted.' : ''}`,
+          description: `Found ${fetchedAccommodations.length} accommodations. ${flowParsedRequest ? 'Parameters interpreted.' : ''}`,
         });
-      } else if (query && result.accommodations.length === 0) { // Only toast no results for user searches
+      } else if (query && fetchedAccommodations.length === 0) {
          toast({
           title: "No Results",
           description: "No accommodations found matching your criteria. Try a different search.",
@@ -93,47 +96,52 @@ export default function HomePage() {
       
     } catch (err) {
       console.error("Error finding accommodations:", err);
-      setError("Sorry, I couldn't process your request. Please try phrasing it differently or check the console for details.");
-      if (query) { // Only toast error for user-initiated searches
+      const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
+      setError(`Sorry, I couldn't process your request. ${errorMessage}`);
+      if (query) {
         toast({
             title: "Search Error",
-            description: "Could not process your search query.",
+            description: `Could not process your search query: ${errorMessage}`,
             variant: "destructive",
         });
       }
-      setSearchResults([]); // Clear results on error
+      setSearchResults([]); 
     } finally {
       setIsLoadingAiParse(false);
-      if (!query) { // If it was an initial load (empty query)
+      if (!query) { 
         setInitialLoadDone(true);
       }
     }
   };
   
-  // Effect for initial data load
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
-      // Only call if auth check is done and initial load hasn't happened
-      // And user is not an admin (admin would have been redirected)
       const currentUser = auth.currentUser;
+      let isAdmin = false; // Flag to prevent calling handleSearch if admin redirect is pending
+
+      const performInitialSearch = () => {
+        if (!isAdmin) { // Only search if not an admin (who would be redirected)
+          handleSearch(""); 
+        }
+      };
+
       if (currentUser) {
-        // If user is logged in, check their role again quickly before fetching,
-        // although the main redirect effect should handle admins.
-        // This is a soft check to prevent flashing content if redirect is slow.
         getDoc(doc(db, 'profiles', currentUser.uid)).then(profileSnap => {
-          if (!profileSnap.exists() || (profileSnap.data() as UserProfile).role !== 'admin') {
-            handleSearch(""); // Pass empty query for initial load
+          if (profileSnap.exists() && (profileSnap.data() as UserProfile).role === 'admin') {
+            isAdmin = true; // Admin identified, redirect will happen, so skip search
+            // router.replace handled by the other useEffect
+          } else {
+            performInitialSearch();
           }
         }).catch(() => {
-          handleSearch(""); // Proceed with initial load if profile check fails here
+          performInitialSearch(); // If profile check fails, proceed as non-admin
         });
       } else {
-        // No user logged in, proceed with initial load
-        handleSearch("");
+        performInitialSearch(); // No user, proceed with initial search
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkingAuth, initialLoadDone]); // Removed handleSearch from deps
+  }, [checkingAuth, initialLoadDone]);
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -158,6 +166,8 @@ export default function HomePage() {
     );
   }
 
+  const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== ""));
+
   return (
     <>
       <div className="flex flex-col min-h-screen bg-background">
@@ -169,7 +179,7 @@ export default function HomePage() {
         </div>
 
         <main className="flex-grow container mx-auto px-4 py-8">
-          {(error || (parsedRequest && Object.keys(parsedRequest).length > 0 && Object.values(parsedRequest).some(v => v !== undefined))) && (
+          {shouldShowInterpretedParamsCard && (
             <Card className="mb-6 shadow-md">
               <CardContent className="p-4">
                 {error && (
@@ -179,12 +189,12 @@ export default function HomePage() {
                      <AlertDescription>{error}</AlertDescription>
                    </Alert>
                 )}
-                {parsedRequest && !error && Object.keys(parsedRequest).some(k => parsedRequest[k as keyof ParsedRequest] !== undefined) && (
+                {parsedRequest && !error && Object.values(parsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== "") && (
                   <div>
                     <h3 className="font-semibold mb-2 text-lg text-primary-foreground">Interpreted Search Parameters:</h3>
                     <ul className="list-disc list-inside text-muted-foreground space-y-1 text-sm">
                       {Object.entries(parsedRequest).map(([key, value]) => 
-                        value !== undefined && (
+                        (value !== undefined && value !== null && String(value).trim() !== "") && (
                           <li key={key}>
                             <span className="capitalize font-medium">{key.replace(/([A-Z])/g, ' $1')}:</span> {String(value)}
                           </li>
@@ -203,7 +213,7 @@ export default function HomePage() {
                 accommodations={searchResults}
                 onSelectAccommodation={handleSelectAccommodation}
                 selectedAccommodationId={selectedAccommodation?.id}
-                isLoading={isLoadingAiParse && !initialLoadDone} // Show skeletons only during very first load
+                isLoading={isLoadingAiParse && !initialLoadDone} 
               />
             </div>
 
