@@ -48,12 +48,17 @@ export async function findAccommodations(input: FindAccommodationsInput): Promis
  */
 async function isDateRangeAvailable(accommodationId: string, startDate: Date, endDate: Date): Promise<boolean> {
   if (!isValid(startDate) || !isValid(endDate) || startDate.getTime() > endDate.getTime()) {
-    console.error("Invalid dates provided to isDateRangeAvailable", { startDate, endDate });
+    console.error(`[isDateRangeAvailable] Invalid dates provided for ${accommodationId}:`, { startDate, endDate });
     return false;
   }
+  console.log(`[isDateRangeAvailable] Checking availability for ${accommodationId} from ${format(startDate, 'yyyy-MM-dd')} to ${format(endDate, 'yyyy-MM-dd')}`);
+
   try {
     const datesToCheck = eachDayOfInterval({ start: startDate, end: endDate });
-    if (datesToCheck.length === 0) return true;
+    if (datesToCheck.length === 0) {
+        console.log(`[isDateRangeAvailable] Empty date range for ${accommodationId}, returning true.`);
+        return true;
+    }
 
     const availabilityDocsToFetch: Record<string, { year: number; month: number; daysInThisMonth: Set<string> }> = {};
     for (const date of datesToCheck) {
@@ -67,11 +72,17 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
       }
       availabilityDocsToFetch[docId].daysInThisMonth.add(dayOfMonthStr);
     }
+    console.log(`[isDateRangeAvailable] For ${accommodationId}, need to check docs:`, Object.keys(availabilityDocsToFetch));
 
     const fetchedMonthlyData: Record<string, AvailabilityData | null> = {};
     for (const docId of Object.keys(availabilityDocsToFetch)) {
       const docSnap = await getDoc(doc(db, 'availability', docId));
       fetchedMonthlyData[docId] = docSnap.exists() ? (docSnap.data() as AvailabilityData) : null;
+      if (!docSnap.exists()) {
+        console.log(`[isDateRangeAvailable] No availability document found for ${docId} (Accommodation: ${accommodationId}).`);
+      } else {
+        console.log(`[isDateRangeAvailable] Fetched availability for ${docId}:`, docSnap.data()?.days);
+      }
     }
 
     for (const docId in availabilityDocsToFetch) {
@@ -79,19 +90,22 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         const monthData = fetchedMonthlyData[docId];
 
         if (!monthData) { 
+            console.log(`[isDateRangeAvailable] Doc ${docId} not found. All days in this month for range are considered available for ${accommodationId}.`);
             continue;
         }
 
         for (const dayStr of daysInThisMonth) {
             if (monthData.days && monthData.days[dayStr]) {
-                console.log(`Day ${dayStr} in ${docId} for ${accommodationId} is marked as: ${monthData.days[dayStr]}. Therefore, unavailable.`);
+                console.log(`[isDateRangeAvailable] Day ${dayStr} in ${docId} for ${accommodationId} is explicitly marked as unavailable (status: ${monthData.days[dayStr]}). Range is UNAVAILABLE.`);
                 return false;
             }
+            // console.log(`[isDateRangeAvailable] Day ${dayStr} in ${docId} for ${accommodationId} is available (not in days map or days map empty).`);
         }
     }
+    console.log(`[isDateRangeAvailable] All checked days are available for ${accommodationId} in the range. Range is AVAILABLE.`);
     return true; 
   } catch (error) {
-    console.error(`Error in isDateRangeAvailable for ${accommodationId}:`, error);
+    console.error(`[isDateRangeAvailable] Error checking availability for ${accommodationId}:`, error);
     return false; 
   }
 }
@@ -127,8 +141,11 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
 
-    constraints.push(orderBy('name'));
-    constraints.push(limit(10));
+    constraints.push(orderBy('name')); // Default ordering
+    if (!parsedOutput?.startDate && !parsedOutput?.minDurationDays) { // Apply limit only for broad searches
+        constraints.push(limit(10));
+    }
+
 
     const accommodationsRef = collection(db, 'accommodations');
     const firestoreQuery = query(accommodationsRef, ...constraints);
@@ -151,7 +168,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         type: data.type as AccommodationType,
         location: data.location,
         pricePerNight: data.pricePerNight,
-        bedrooms: data.bedrooms ?? 0, // Default to 0 if not present
+        bedrooms: data.bedrooms ?? 0,
         rating: data.rating,
         reviewsCount: data.reviewsCount,
         maxGuests: data.maxGuests,
@@ -165,51 +182,65 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
 
     // Date-based filtering
     if (parsedOutput?.startDate && parsedOutput?.endDate) {
+      console.log(`[findAccommodationsFlow] Attempting date filtering with startDate: ${parsedOutput.startDate}, endDate: ${parsedOutput.endDate}`);
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         const reqEnd = parseISO(parsedOutput.endDate);
         if (!isValid(reqStart) || !isValid(reqEnd) || isNaN(reqStart.getTime()) || isNaN(reqEnd.getTime())) {
-            throw new Error("Invalid start or end date parsed.");
+            console.error("[findAccommodationsFlow] Invalid start or end date parsed from AI output. Aborting date filter.", {start: parsedOutput.startDate, end: parsedOutput.endDate});
+            results = []; // If dates are crucial and invalid, return no results.
+        } else {
+            console.log(`[findAccommodationsFlow] Parsed dates for filtering: reqStart=${format(reqStart, 'yyyy-MM-dd')}, reqEnd=${format(reqEnd, 'yyyy-MM-dd')}`);
+            const dateFilteredAccommodations: Accommodation[] = [];
+            for (const acc of results) {
+              if (await isDateRangeAvailable(acc.id, reqStart, reqEnd)) {
+                dateFilteredAccommodations.push(acc);
+              } else {
+                console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) is NOT available for the date range.`);
+              }
+            }
+            results = dateFilteredAccommodations;
+            console.log(`[findAccommodationsFlow] After date filtering: ${results.length} accommodations.`);
         }
-
-        const dateFilteredAccommodations: Accommodation[] = [];
-        for (const acc of results) {
-          if (await isDateRangeAvailable(acc.id, reqStart, reqEnd)) {
-            dateFilteredAccommodations.push(acc);
-          }
-        }
-        results = dateFilteredAccommodations;
-        console.log(`[findAccommodationsFlow] After date filtering: ${results.length} accommodations.`);
       } catch (e) {
-        console.error("Error processing start/end date for availability:", e);
+        console.error("[findAccommodationsFlow] Error processing start/end date for availability:", e);
+        results = []; // Error during date processing, return no results.
       }
     } else if (parsedOutput?.startDate && parsedOutput?.minDurationDays) {
+      console.log(`[findAccommodationsFlow] Attempting duration filtering with startDate: ${parsedOutput.startDate}, minDuration: ${parsedOutput.minDurationDays}`);
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         if (!isValid(reqStart) || isNaN(reqStart.getTime())) {
-            throw new Error("Invalid start date parsed for duration search.");
-        }
-        const minDuration = parsedOutput.minDurationDays;
-        const maxDuration = parsedOutput.maxDurationDays || minDuration; 
+            console.error("[findAccommodationsFlow] Invalid start date parsed for duration search. Aborting date filter.", {start: parsedOutput.startDate});
+            results = [];
+        } else {
+            console.log(`[findAccommodationsFlow] Parsed start date for duration filtering: reqStart=${format(reqStart, 'yyyy-MM-dd')}`);
+            const minDuration = parsedOutput.minDurationDays;
+            const maxDuration = parsedOutput.maxDurationDays || minDuration; 
 
-        const dateFilteredAccommodations: Accommodation[] = [];
-        for (const acc of results) {
-          let foundSlot = false;
-          for (let d = minDuration; d <= maxDuration; d++) {
-            const potentialEndDate = addDays(reqStart, d - 1);
-            if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
-              foundSlot = true;
-              break;
+            const dateFilteredAccommodations: Accommodation[] = [];
+            for (const acc of results) {
+              let foundSlot = false;
+              for (let d = minDuration; d <= maxDuration; d++) {
+                const potentialEndDate = addDays(reqStart, d - 1); // d-1 because duration includes start day
+                if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
+                  console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) IS available for duration ${d} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
+                  foundSlot = true;
+                  break;
+                }
+              }
+              if (foundSlot) {
+                dateFilteredAccommodations.push(acc);
+              } else {
+                 console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) is NOT available for any duration between ${minDuration}-${maxDuration} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
+              }
             }
-          }
-          if (foundSlot) {
-            dateFilteredAccommodations.push(acc);
-          }
+            results = dateFilteredAccommodations;
+            console.log(`[findAccommodationsFlow] After duration-based date filtering: ${results.length} accommodations.`);
         }
-        results = dateFilteredAccommodations;
-        console.log(`[findAccommodationsFlow] After duration-based date filtering: ${results.length} accommodations.`);
       } catch (e) {
-        console.error("Error processing start date and duration for availability:", e);
+        console.error("[findAccommodationsFlow] Error processing start date and duration for availability:", e);
+        results = [];
       }
     }
 
@@ -218,7 +249,11 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       const requestedAmenitiesLower = parsedOutput.amenities.map(a => a.toLowerCase());
       results = results.filter(acc => {
         const accommodationAmenitiesLower = acc.amenities.map(am => am.name.toLowerCase());
-        return requestedAmenitiesLower.every(reqAm => accommodationAmenitiesLower.includes(reqAm));
+        const allRequestedFound = requestedAmenitiesLower.every(reqAm => accommodationAmenitiesLower.includes(reqAm));
+        if (!allRequestedFound) {
+            console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) filtered out. Missing one or more amenities: ${requestedAmenitiesLower.join(', ')}. Has: ${accommodationAmenitiesLower.join(', ')}`);
+        }
+        return allRequestedFound;
       });
       console.log(`[findAccommodationsFlow] After amenity filtering for [${requestedAmenitiesLower.join(', ')}]: ${results.length} accommodations.`);
     }
@@ -228,3 +263,4 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
+
