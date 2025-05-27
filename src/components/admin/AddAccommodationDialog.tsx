@@ -76,7 +76,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
-      type: ACCOMMODATION_TYPES[0], // Default to the first type
+      type: ACCOMMODATION_TYPES[0], 
       location: "",
       pricePerNight: 100,
       maxGuests: 2,
@@ -86,9 +86,14 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     },
   });
 
-  const handleImageSelectionChange = useCallback((primaryFile: File | null, additionalFiles: File[]) => {
-    setThumbnailToUpload(primaryFile);
-    setAdditionalImagesToUpload(additionalFiles);
+  const handleImageSelectionChange = useCallback((primaryId: string | null, items: StagedImageItem[]) => {
+    const primaryItem = items.find(item => item.id === primaryId);
+    setThumbnailToUpload(primaryItem?.file || null);
+
+    const additionalRawFiles = items
+      .filter(item => item.id !== primaryId && item.file)
+      .map(item => item.file as File); // Type assertion as we filtered for item.file
+    setAdditionalImagesToUpload(additionalRawFiles);
   }, []);
 
   const uploadFile = async (file: File, path: string): Promise<string> => {
@@ -112,7 +117,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         const amenitiesArray = amenitiesString.split(',').map(a => a.trim()).filter(a => a);
         const result = await generateAccommodationDescription({
             name,
-            type, // Type is already AccommodationType from form values
+            type: type as AccommodationType,
             location,
             maxGuests: Number(maxGuests),
             amenities: amenitiesArray,
@@ -172,38 +177,56 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       if (uploadedThumbnailUrl) {
         finalThumbnailUrl = uploadedThumbnailUrl;
       } else if (uploadedImageUrls.length > 0) {
+        // If no specific thumbnail was uploaded, but additional images were, use the first additional image as thumbnail.
         finalThumbnailUrl = uploadedImageUrls[0]; 
       } else {
-        finalThumbnailUrl = "https://placehold.co/300x200.png?text=No+Image&data-ai-hint=placeholder";
+        // Fallback if somehow neither thumbnail nor additional images resulted in a URL (should be caught by earlier check)
+        finalThumbnailUrl = "https://placehold.co/300x200.png?data-ai-hint=placeholder";
       }
       
+      // Combine all uploaded URLs ensuring the primary thumbnail is first if it exists and is different from other images
       let allUploadedUrls = [];
       if (uploadedThumbnailUrl) allUploadedUrls.push(uploadedThumbnailUrl);
       allUploadedUrls.push(...uploadedImageUrls);
+      // Ensure uniqueness and that the finalThumbnailUrl is included.
       const uniqueImageUrls = Array.from(new Set(allUploadedUrls));
 
-      const finalImageUrls = uniqueImageUrls.length > 0 
+      // Ensure finalImageUrls is not empty and includes the finalThumbnailUrl (if it wasn't already part of additional images)
+      const finalImageUrlsForFirestore = uniqueImageUrls.length > 0 
         ? uniqueImageUrls 
-        : [ "https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view" ];
+        : [ finalThumbnailUrl ]; // If only a thumbnail was uploaded, it will be the only image.
+      
+      // If only a thumbnail was provided, it should also be in the images array
+      if (finalThumbnailUrl && !finalImageUrlsForFirestore.includes(finalThumbnailUrl)) {
+          finalImageUrlsForFirestore.unshift(finalThumbnailUrl);
+      }
+      if (finalImageUrlsForFirestore.length === 0 && finalThumbnailUrl) {
+          finalImageUrlsForFirestore.push(finalThumbnailUrl);
+      }
+       if (finalImageUrlsForFirestore.length === 0 && !finalThumbnailUrl) {
+         finalImageUrlsForFirestore.push("https://placehold.co/600x400.png?data-ai-hint=placeholder view");
+         finalThumbnailUrl = "https://placehold.co/300x200.png?data-ai-hint=placeholder";
+      }
+
 
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
       
       const newAccommodationData: Omit<Accommodation, 'id'> = {
         ownerId: ownerId, 
         name: values.name,
-        type: values.type, // Directly use the validated type from form values
+        type: values.type,
         location: values.location,
         pricePerNight: Number(values.pricePerNight),
         maxGuests: Number(values.maxGuests),
         description: values.description,
         thumbnailImage: finalThumbnailUrl, 
-        images: finalImageUrls, 
+        images: finalImageUrlsForFirestore, 
         amenities: amenitiesArray,
         rating: 0, 
         reviewsCount: 0, 
       };
       
-      console.log("[AddAccommodationDialog] Submitting data to Firestore:", JSON.stringify(newAccommodationData, null, 2)); // DIAGNOSTIC LOG
+      console.log("[AddAccommodationDialog] Submitting data to Firestore:", JSON.stringify(newAccommodationData, null, 2));
 
       await addDoc(collection(db, "accommodations"), newAccommodationData);
       
@@ -211,7 +234,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
       form.reset();
       setThumbnailToUpload(null);
       setAdditionalImagesToUpload([]);
-      setImageUploadAreaKey(Date.now()); // Change key to reset ImageUploadArea
+      setImageUploadAreaKey(Date.now()); 
 
       onAccommodationAdded();
     } catch (error) {
@@ -227,7 +250,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         form.reset();
         setThumbnailToUpload(null);
         setAdditionalImagesToUpload([]);
-        setImageUploadAreaKey(Date.now()); // Change key to reset ImageUploadArea
+        setImageUploadAreaKey(Date.now()); 
     }
     onOpenChange(open);
   }
@@ -326,8 +349,8 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
               </div>
               
               <ImageUploadArea
-                key={imageUploadAreaKey} // Add key here
-                onFilesChange={handleImageSelectionChange}
+                key={imageUploadAreaKey}
+                onSelectionChange={handleImageSelectionChange} // Corrected prop name
                 maxImages={15}
               />
               
@@ -399,5 +422,7 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
     </Dialog>
   );
 }
+
+    
 
     
