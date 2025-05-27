@@ -40,7 +40,7 @@ export async function findAccommodations(input: FindAccommodationsInput): Promis
 
 /**
  * Checks if a given date range is available for a specific accommodation.
- * A date is considered available if it's NOT explicitly marked as unavailable in Firestore.
+ * A date is considered available if it's NOT explicitly marked as unavailable in Firestore's 'availability' collection.
  * @param accommodationId The ID of the accommodation.
  * @param startDate The start date of the range.
  * @param endDate The end date of the range.
@@ -51,14 +51,15 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
     console.error(`[isDateRangeAvailable] Invalid dates provided for ${accommodationId}:`, { startDate, endDate });
     return false;
   }
-  console.log(`[isDateRangeAvailable] Checking availability for ${accommodationId} from ${format(startDate, 'yyyy-MM-dd')} to ${format(endDate, 'yyyy-MM-dd')}`);
+  console.log(`[isDateRangeAvailable] Checking availability for ACC_ID: ${accommodationId} from ${format(startDate, 'yyyy-MM-dd')} to ${format(endDate, 'yyyy-MM-dd')}`);
 
   try {
     const datesToCheck = eachDayOfInterval({ start: startDate, end: endDate });
     if (datesToCheck.length === 0) {
-        console.log(`[isDateRangeAvailable] Empty date range for ${accommodationId}, returning true.`);
+        console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Empty date range provided, returning true (vacuously available).`);
         return true;
     }
+    console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Dates in range to check:`, datesToCheck.map(d => format(d, 'yyyy-MM-dd')));
 
     const availabilityDocsToFetch: Record<string, { year: number; month: number; daysInThisMonth: Set<string> }> = {};
     for (const date of datesToCheck) {
@@ -72,16 +73,18 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
       }
       availabilityDocsToFetch[docId].daysInThisMonth.add(dayOfMonthStr);
     }
-    console.log(`[isDateRangeAvailable] For ${accommodationId}, need to check docs:`, Object.keys(availabilityDocsToFetch));
+    console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Need to check availability documents:`, Object.keys(availabilityDocsToFetch));
 
     const fetchedMonthlyData: Record<string, AvailabilityData | null> = {};
     for (const docId of Object.keys(availabilityDocsToFetch)) {
-      const docSnap = await getDoc(doc(db, 'availability', docId));
+      const docRef = doc(db, 'availability', docId);
+      console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Fetching availability doc: ${docRef.path}`);
+      const docSnap = await getDoc(docRef);
       fetchedMonthlyData[docId] = docSnap.exists() ? (docSnap.data() as AvailabilityData) : null;
       if (!docSnap.exists()) {
-        console.log(`[isDateRangeAvailable] No availability document found for ${docId} (Accommodation: ${accommodationId}).`);
+        console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - No availability document found for ${docId}. All days in this month for the range are considered AVAILABLE.`);
       } else {
-        console.log(`[isDateRangeAvailable] Fetched availability for ${docId}:`, docSnap.data()?.days);
+        console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Fetched availability for ${docId}. Days marked unavailable:`, docSnap.data()?.days ? Object.keys(docSnap.data()?.days ?? {}) : "None");
       }
     }
 
@@ -89,24 +92,25 @@ async function isDateRangeAvailable(accommodationId: string, startDate: Date, en
         const { daysInThisMonth } = availabilityDocsToFetch[docId];
         const monthData = fetchedMonthlyData[docId];
 
-        if (!monthData) { 
-            console.log(`[isDateRangeAvailable] Doc ${docId} not found. All days in this month for range are considered available for ${accommodationId}.`);
-            continue;
+        if (!monthData || !monthData.days) { // If doc doesn't exist OR days map is missing/empty
+            console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Doc ${docId} has no 'days' map or was not found. All checked days (${Array.from(daysInThisMonth).join(', ')}) in this month are considered AVAILABLE for this range segment.`);
+            continue; // All days in this month (that are part of the range) are considered available
         }
 
-        for (const dayStr of daysInThisMonth) {
-            if (monthData.days && monthData.days[dayStr]) {
-                console.log(`[isDateRangeAvailable] Day ${dayStr} in ${docId} for ${accommodationId} is explicitly marked as unavailable (status: ${monthData.days[dayStr]}). Range is UNAVAILABLE.`);
-                return false;
+        for (const dayStr of daysInThisMonth) { // dayStr is like "19", "20" from the input range
+            if (monthData.days[dayStr]) { // If an entry for this day exists in the Firestore 'days' map
+                console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - DAY ${dayStr} of month in ${docId} IS EXPLICITLY UNAVAILABLE (status: ${monthData.days[dayStr]}). Entire range check fails.`);
+                return false; // If ANY day in the range is explicitly marked unavailable, the whole range is unavailable.
             }
-            // console.log(`[isDateRangeAvailable] Day ${dayStr} in ${docId} for ${accommodationId} is available (not in days map or days map empty).`);
+            // If dayStr is NOT a key in monthData.days, it means it's available for this specific day.
+            console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Day ${dayStr} of month in ${docId} is available (not found in .days map).`);
         }
     }
-    console.log(`[isDateRangeAvailable] All checked days are available for ${accommodationId} in the range. Range is AVAILABLE.`);
-    return true; 
+    console.log(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - All checked days are available. Entire range check passes.`);
+    return true;
   } catch (error) {
-    console.error(`[isDateRangeAvailable] Error checking availability for ${accommodationId}:`, error);
-    return false; 
+    console.error(`[isDateRangeAvailable] ACC_ID: ${accommodationId} - Error during availability check:`, error);
+    return false; // Default to unavailable on error
   }
 }
 
@@ -122,10 +126,16 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
 
     if (input.query && input.query.trim() !== "") {
       console.log(`[findAccommodationsFlow] Non-empty query received: "${input.query}". Calling parseAccommodationRequest.`);
-      parsedOutput = await parseAccommodationRequest({ request: input.query });
-      console.log(`[findAccommodationsFlow] Parsed output: ${JSON.stringify(parsedOutput)}`);
+      try {
+        parsedOutput = await parseAccommodationRequest({ request: input.query });
+        console.log(`[findAccommodationsFlow] Parsed AI output: ${JSON.stringify(parsedOutput)}`);
+      } catch (aiError) {
+        console.error(`[findAccommodationsFlow] Error during parseAccommodationRequest: ${aiError instanceof Error ? aiError.message : String(aiError)}. Proceeding without parsed parameters.`);
+        // Optionally, re-throw or return an error object if AI parsing is critical
+        // For now, we proceed, and subsequent filters might not apply.
+      }
     } else {
-      console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing.");
+      console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing, will fetch default accommodations.");
     }
 
     const constraints: QueryConstraint[] = [];
@@ -140,17 +150,15 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         constraints.push(where('bedrooms', '>=', parsedOutput.bedrooms));
     }
 
-
-    constraints.push(orderBy('name')); // Default ordering
-    if (!parsedOutput?.startDate && !parsedOutput?.minDurationDays) { // Apply limit only for broad searches
+    constraints.push(orderBy('name')); 
+    if (!parsedOutput?.startDate && !parsedOutput?.minDurationDays && !input.query) { // Apply limit only for broad/initial searches
         constraints.push(limit(10));
     }
-
 
     const accommodationsRef = collection(db, 'accommodations');
     const firestoreQuery = query(accommodationsRef, ...constraints);
 
-    console.log('[findAccommodationsFlow] Executing Firestore query...');
+    console.log('[findAccommodationsFlow] Executing Firestore query with constraints:', constraints.map(c => JSON.stringify(c)));
     const querySnapshot = await getDocs(firestoreQuery);
     console.log(`[findAccommodationsFlow] Firestore query returned ${querySnapshot.docs.length} documents before date and amenity filtering.`);
 
@@ -176,19 +184,20 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         description: data.description, 
         thumbnailImage: data.thumbnailImage,
         images: data.images,
-        amenities: storedAmenitiesFromDb,
+        amenities: storedAmenitiesFromDb, 
       } as Accommodation;
     });
 
     // Date-based filtering
     if (parsedOutput?.startDate && parsedOutput?.endDate) {
-      console.log(`[findAccommodationsFlow] Attempting date filtering with startDate: ${parsedOutput.startDate}, endDate: ${parsedOutput.endDate}`);
+      console.log(`[findAccommodationsFlow] Attempting date filtering with AI-parsed startDate: ${parsedOutput.startDate}, endDate: ${parsedOutput.endDate}`);
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         const reqEnd = parseISO(parsedOutput.endDate);
-        if (!isValid(reqStart) || !isValid(reqEnd) || isNaN(reqStart.getTime()) || isNaN(reqEnd.getTime())) {
+
+        if (!isValid(reqStart) || !isValid(reqEnd) || reqStart > reqEnd ) {
             console.error("[findAccommodationsFlow] Invalid start or end date parsed from AI output. Aborting date filter.", {start: parsedOutput.startDate, end: parsedOutput.endDate});
-            results = []; // If dates are crucial and invalid, return no results.
+            results = []; 
         } else {
             console.log(`[findAccommodationsFlow] Parsed dates for filtering: reqStart=${format(reqStart, 'yyyy-MM-dd')}, reqEnd=${format(reqEnd, 'yyyy-MM-dd')}`);
             const dateFilteredAccommodations: Accommodation[] = [];
@@ -196,15 +205,15 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
               if (await isDateRangeAvailable(acc.id, reqStart, reqEnd)) {
                 dateFilteredAccommodations.push(acc);
               } else {
-                console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) is NOT available for the date range.`);
+                console.log(`[findAccommodationsFlow] ACC_ID: ${acc.id} (${acc.name}) is NOT available for the date range based on isDateRangeAvailable.`);
               }
             }
             results = dateFilteredAccommodations;
-            console.log(`[findAccommodationsFlow] After date filtering: ${results.length} accommodations.`);
+            console.log(`[findAccommodationsFlow] After strict date range filtering: ${results.length} accommodations.`);
         }
       } catch (e) {
         console.error("[findAccommodationsFlow] Error processing start/end date for availability:", e);
-        results = []; // Error during date processing, return no results.
+        results = []; // Error during date processing, return no results for safety.
       }
     } else if (parsedOutput?.startDate && parsedOutput?.minDurationDays) {
       console.log(`[findAccommodationsFlow] Attempting duration filtering with startDate: ${parsedOutput.startDate}, minDuration: ${parsedOutput.minDurationDays}`);
@@ -224,7 +233,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
               for (let d = minDuration; d <= maxDuration; d++) {
                 const potentialEndDate = addDays(reqStart, d - 1); // d-1 because duration includes start day
                 if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
-                  console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) IS available for duration ${d} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
+                  console.log(`[findAccommodationsFlow] ACC_ID: ${acc.id} (${acc.name}) IS available for duration ${d} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
                   foundSlot = true;
                   break;
                 }
@@ -232,7 +241,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
               if (foundSlot) {
                 dateFilteredAccommodations.push(acc);
               } else {
-                 console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) is NOT available for any duration between ${minDuration}-${maxDuration} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
+                 console.log(`[findAccommodationsFlow] ACC_ID: ${acc.id} (${acc.name}) is NOT available for any duration between ${minDuration}-${maxDuration} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
               }
             }
             results = dateFilteredAccommodations;
@@ -251,16 +260,14 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         const accommodationAmenitiesLower = acc.amenities.map(am => am.name.toLowerCase());
         const allRequestedFound = requestedAmenitiesLower.every(reqAm => accommodationAmenitiesLower.includes(reqAm));
         if (!allRequestedFound) {
-            console.log(`[findAccommodationsFlow] Accommodation ${acc.id} (${acc.name}) filtered out. Missing one or more amenities: ${requestedAmenitiesLower.join(', ')}. Has: ${accommodationAmenitiesLower.join(', ')}`);
+            console.log(`[findAccommodationsFlow] ACC_ID: ${acc.id} (${acc.name}) filtered out. Missing one or more amenities: ${requestedAmenitiesLower.join(', ')}. Has: ${accommodationAmenitiesLower.join(', ')}`);
         }
         return allRequestedFound;
       });
       console.log(`[findAccommodationsFlow] After amenity filtering for [${requestedAmenitiesLower.join(', ')}]: ${results.length} accommodations.`);
     }
 
-
-    console.log(`[findAccommodationsFlow] Returning ${results.length} accommodations after all filtering.`);
+    console.log(`[findAccommodationsFlow] FINAL - Returning ${results.length} accommodations after all filtering.`);
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
-
