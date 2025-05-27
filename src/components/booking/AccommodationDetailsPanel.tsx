@@ -11,11 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { X, Star, Users, MapPin, Leaf } from "lucide-react"; // Added Leaf for default icon
+import { X, Star, Users, MapPin, Leaf } from "lucide-react"; 
 import React, { useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { format, isBefore, startOfToday } from "date-fns";
-import { mapStoredAmenities } from "@/lib/amenity-icons"; // Import the mapping function
+import { mapStoredAmenities } from "@/lib/amenity-icons"; 
 
 interface AccommodationDetailsPanelProps {
   accommodation: Accommodation;
@@ -23,22 +23,40 @@ interface AccommodationDetailsPanelProps {
   isSheet?: boolean;
 }
 
-// Helper to parse image URL and attempt to get data-ai-hint if it's a placeholder URL
-const parseImageParts = (urlWithHint: string = '') => {
-  if (!urlWithHint) return { src: 'https://placehold.co/600x400.png', hint: 'placeholder image' };
-  const src = urlWithHint.split('?')[0];
-  let hint = 'accommodation image'; // Default hint
+const parseImageParts = (urlWithHint?: string) => {
+  const DEFAULT_SRC = "https://placehold.co/600x400.png";
+  let hint = "accommodation image"; // Default hint
+
+  if (!urlWithHint || typeof urlWithHint !== 'string' || urlWithHint.trim() === "") {
+    return { src: DEFAULT_SRC, hint: hint, isFirebase: false };
+  }
+
+  let srcToParse = urlWithHint;
+  let isFirebase = srcToParse.includes('firebasestorage.googleapis.com');
+
   try {
-    const urlObj = new URL(urlWithHint); // Use original URL to parse params
+    const urlObj = new URL(srcToParse);
     const hintParam = urlObj.searchParams.get('data-ai-hint');
     if (hintParam) {
-        hint = hintParam.split(' ').slice(0, 2).join(' ');
+      hint = hintParam.split(' ').slice(0, 2).join(' ');
     }
+    // Use origin + pathname to strip query parameters for the src prop
+    srcToParse = urlObj.origin + urlObj.pathname;
+
   } catch (e) {
-    // If it's not a valid URL (e.g., a Firebase Storage URL), this will fail, which is fine.
-    // We keep the default hint in this case.
+    // If it's not a valid URL for the URL constructor (e.g. Firebase URL without token for direct access),
+    // or if it's already a clean URL, use it as is.
+    // This block primarily ensures that if data-ai-hint was part of a query string, it's handled.
+    // For Firebase URLs, the original URL (which might include token) is often needed if not publicly readable,
+    // but next/image prefers clean URLs for its src. We will rely on `unoptimized` for firebase.
   }
-  return { src, hint };
+  
+  // For next/image, we often want the base URL if there's a token, but the full URL might be needed for access if not public.
+  // However, next/image remotePatterns work on hostnames. We will clean the src for the image component and use unoptimized for firebase.
+  const finalSrc = urlWithHint.split('?')[0];
+
+
+  return { src: finalSrc, hint, isFirebase };
 };
 
 export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = false }: AccommodationDetailsPanelProps) {
@@ -62,14 +80,20 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     console.log("Booking details:", { accommodationId: accommodation.id, dateRange });
   };
 
-  // Ensure accommodation.images exists and has items before trying to access currentImageIndex
-  const safeImages = accommodation.images && accommodation.images.length > 0 ? accommodation.images : ["https://placehold.co/600x400.png?data-ai-hint=default image"];
-  const mainImageParts = parseImageParts(safeImages[currentImageIndex % safeImages.length]); // Use modulo to prevent out of bounds
+  const safeImages = accommodation.images && accommodation.images.length > 0 
+    ? accommodation.images 
+    : ["https://placehold.co/600x400.png?data-ai-hint=default+image"];
+  
+  // Ensure currentImageIndex is always valid
+  const actualImageIndex = currentImageIndex % safeImages.length;
+  const mainImageDisplayData = parseImageParts(safeImages[actualImageIndex]);
+
   const today = startOfToday();
 
   const modifiers = {
     ...(dateRange?.from && { checkIn: dateRange.from }),
     ...(dateRange?.to && { checkOut: dateRange.to }),
+    today: today,
   };
 
   const modifiersStyles = {
@@ -83,7 +107,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
     checkOut: { 
       backgroundColor: 'hsl(var(--destructive) / 0.4)', 
-      color: 'hsl(var(--destructive))', 
+      color: 'hsl(var(--destructive)-foreground))', // Corrected to use destructive-foreground variable
       borderTopRightRadius: 'var(--radius)',
       borderBottomRightRadius: 'var(--radius)',
       borderTopLeftRadius: dateRange?.from && dateRange?.to && dateRange.from.getTime() === dateRange.to.getTime() ? 'var(--radius)' : '0px',
@@ -96,7 +120,6 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
     },
   };
   
-  // Map stored amenity names to Amenity objects with icons, client-side
   const amenitiesWithIcons = accommodation.amenities ? mapStoredAmenities(accommodation.amenities) : [];
 
   return (
@@ -119,11 +142,12 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
         <CardContent className="pt-0">
           <div className="aspect-video relative rounded-lg overflow-hidden mb-2">
             <Image 
-              src={mainImageParts.src}
-              alt={`Main image of ${accommodation.name} ${currentImageIndex + 1}`}
+              src={mainImageDisplayData.src}
+              alt={`Main image of ${accommodation.name} ${actualImageIndex + 1}`}
               layout="fill"
               objectFit="cover"
-              data-ai-hint={mainImageParts.hint}
+              data-ai-hint={mainImageDisplayData.hint}
+              unoptimized={mainImageDisplayData.isFirebase}
             />
           </div>
 
@@ -132,24 +156,25 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
               <ScrollArea className="w-full whitespace-nowrap rounded-md">
                 <div className="flex space-x-2 p-1">
                   {safeImages.map((imgStr, index) => {
-                    const thumbParts = parseImageParts(imgStr);
+                    const thumbDisplayData = parseImageParts(imgStr);
                     return (
                       <button
                         key={index}
                         type="button"
                         className={`w-24 h-16 relative rounded-md overflow-hidden shrink-0 group focus:outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring ${
-                          index === (currentImageIndex % safeImages.length) ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-primary/70'
+                          index === actualImageIndex ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-primary/70'
                         }`}
                         onClick={() => setCurrentImageIndex(index)}
                         aria-label={`View image ${index + 1} of ${safeImages.length}`}
                       >
                         <Image
-                          src={thumbParts.src}
+                          src={thumbDisplayData.src}
                           alt={`${accommodation.name} thumbnail ${index + 1}`}
                           layout="fill"
                           objectFit="cover"
-                          data-ai-hint={thumbParts.hint}
+                          data-ai-hint={thumbDisplayData.hint}
                           className="transition-transform duration-150 ease-in-out group-hover:scale-105"
+                          unoptimized={thumbDisplayData.isFirebase}
                         />
                       </button>
                     );

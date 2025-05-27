@@ -11,21 +11,48 @@ interface AccommodationItemProps {
   isSelected: boolean;
 }
 
-// Helper to extract data-ai-hint from URL query parameters if present
-const getAiHintFromUrl = (url: string): string | undefined => {
+// Helper to parse image URL for src and data-ai-hint
+const parseImageForDisplay = (url?: string) => {
+  const DEFAULT_IMAGE_SRC = "https://placehold.co/300x200.png";
+  const DEFAULT_HINT = "accommodation thumbnail";
+
+  if (!url || typeof url !== 'string' || url.trim() === "") {
+    return { src: DEFAULT_IMAGE_SRC, hint: DEFAULT_HINT, isPlaceholder: true };
+  }
+
+  let src = url;
+  let hint = DEFAULT_HINT;
+  let isPlaceholder = false;
+
   try {
     const urlObj = new URL(url);
-    return urlObj.searchParams.get('data-ai-hint') || undefined;
+    src = urlObj.origin + urlObj.pathname; // Clean URL without query params for src
+    const hintParam = urlObj.searchParams.get('data-ai-hint');
+    if (hintParam) {
+      hint = hintParam.split(' ').slice(0, 2).join(' ');
+      isPlaceholder = true; // Assume URLs with data-ai-hint are placeholders
+    } else if (!url.includes('firebasestorage.googleapis.com')) {
+        // If it's not firebase storage and has no hint, it might be another placeholder type
+        isPlaceholder = true;
+    }
   } catch (e) {
-    // Not a valid URL or no query params
-    return undefined;
+    // If URL parsing fails, it might be a relative path or malformed.
+    // Or it's a firebase storage URL without query params.
+    if (!url.includes('firebasestorage.googleapis.com') && !url.startsWith('blob:')) {
+      isPlaceholder = true;
+      // For robustness, if it's not a known type and parsing failed, use default.
+      // However, if it's a simple string path (which it shouldn't be here), we might want to keep it.
+      // For now, let's assume it's a full URL or a known placeholder pattern.
+    }
+     // if it's a firebase URL, src remains url, hint remains default.
   }
+  return { src, hint, isPlaceholder };
 };
 
 
 export function AccommodationItem({ accommodation, onSelect, isSelected }: AccommodationItemProps) {
-  const thumbnailUrl = accommodation.thumbnailImage.split('?')[0]; // Use base URL for src
-  const aiHint = getAiHintFromUrl(accommodation.thumbnailImage) || 'accommodation thumbnail';
+  const { src: thumbnailUrl, hint: aiHint } = parseImageForDisplay(accommodation.thumbnailImage);
+  const isFirebaseStorageUrl = accommodation.thumbnailImage?.includes('firebasestorage.googleapis.com');
 
   return (
     <Card
@@ -34,7 +61,7 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
         isSelected ? "ring-2 ring-primary border-primary" : "border-border"
       )}
       onClick={() => onSelect(accommodation)}
-      data-ai-hint="accommodation item" // General hint for the card itself
+      data-ai-hint="accommodation item"
     >
       <CardContent className="p-0 md:flex">
         <div className="md:w-1/3 relative h-48 md:h-auto">
@@ -44,7 +71,8 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             layout="fill"
             objectFit="cover"
             className="rounded-t-lg md:rounded-l-lg md:rounded-t-none"
-            data-ai-hint={aiHint} // Specific hint for the image
+            data-ai-hint={aiHint}
+            unoptimized={isFirebaseStorageUrl} // Add unoptimized for Firebase Storage URLs
           />
         </div>
         <div className="md:w-2/3 p-4 md:p-6 space-y-3">
