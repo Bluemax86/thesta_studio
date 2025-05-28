@@ -57,6 +57,7 @@ export async function parseAccommodationRequest(
 
 const prompt = ai.definePrompt({
   name: 'parseAccommodationRequestPrompt',
+  model: 'googleai/gemini-1.5-flash-latest', // Added model specification
   input: {schema: ParseAccommodationRequestInputSchema},
   output: {schema: ParseAccommodationRequestOutputSchema},
   prompt: `You are an AI assistant designed to parse accommodation requests from natural language.
@@ -91,43 +92,48 @@ const parseAccommodationRequestFlow = ai.defineFlow(
         const {output} = await prompt(input);
         console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Raw output: ${JSON.stringify(output)}`);
         
-        // Validate output against schema (Genkit prompt does this, but an explicit check can be useful for debugging)
         try {
           ParseAccommodationRequestOutputSchema.parse(output); 
           console.log(`[parseAccommodationRequestFlow] AI output successfully validated against Zod schema.`);
-        } catch (zodError) {
-          console.error(`[parseAccommodationRequestFlow] Zod validation failed for AI output on attempt ${attempt + 1}:`, zodError);
-          // Decide if this should be a retryable error or a hard fail
-          // For now, let's treat it as a hard fail for this attempt, but it won't retry unless it's also a 503
-          throw zodError; 
+        } catch (zodError: any) {
+          console.error(`[parseAccommodationRequestFlow] Zod validation failed for AI output on attempt ${attempt + 1}:`, zodError.issues || zodError);
+          lastError = zodError; // Store Zod error as lastError
+          // If Zod validation fails, it's a critical error for this attempt, treat similar to other errors
+          if (attempt < MAX_RETRIES) {
+            const delay = RETRY_DELAY_MS * (attempt + 1);
+            console.warn(`[parseAccommodationRequestFlow] Zod validation failed. Retrying in ${delay / 1000}s...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            continue; // Go to next attempt
+          } else {
+             console.error(`[parseAccommodationRequestFlow] Zod validation failed. Max retries reached.`);
+             break; // Break loop if max retries reached for Zod error
+          }
         }
         
         return output!;
       } catch (error: any) {
         lastError = error;
-        console.error(`[parseAccommodationRequestFlow] Error during AI call or validation (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error); // Log the full error object
+        console.error(`[parseAccommodationRequestFlow] Error during AI call (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error); // Log the full error object
         
-        // Check for Zod validation error specifically if needed, otherwise check for common retryable errors
-        if (error.message && (error.message.includes("503") || error.message.includes("overloaded") || (error.name === 'ZodError' && attempt < MAX_RETRIES ))) {
+        const errorMessage = String(error.message || error);
+        if (errorMessage.includes("503") || errorMessage.includes("overloaded") || errorMessage.includes("model is overloaded")) {
           if (attempt < MAX_RETRIES) {
             const delay = RETRY_DELAY_MS * (attempt + 1);
-            console.warn(`[parseAccommodationRequestFlow] AI model issue or validation error. Retrying in ${delay / 1000}s...`);
+            console.warn(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Retrying in ${delay / 1000}s...`);
             await new Promise(resolve => setTimeout(resolve, delay));
           } else {
-            console.error(`[parseAccommodationRequestFlow] AI model issue or validation error. Max retries reached.`);
+            console.error(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Max retries reached.`);
             break; 
           }
-        } else if (error.name === 'ZodError') {
-          console.error(`[parseAccommodationRequestFlow] AI output did not match schema and not retrying.`, error.issues);
-          throw error; // Rethrow Zod errors if not retrying
-        }
-         else {
-          console.error(`[parseAccommodationRequestFlow] Non-retryable error during AI call.`);
-          throw error; // Rethrow non-retryable errors immediately
+        } else {
+          // Non-retryable error (like auth, invalid arg, etc.) or Zod error after retries
+          console.error(`[parseAccommodationRequestFlow] Non-retryable error or max retries reached for other errors.`);
+          throw lastError; // Rethrow the last encountered error
         }
       }
     }
-    console.error(`[parseAccommodationRequestFlow] Throwing last error after retries:`, lastError);
-    throw lastError; // Throw the last error if all retries fail
+    // If loop finishes due to max retries without returning, throw the last error.
+    console.error(`[parseAccommodationRequestFlow] Throwing last error after all retries:`, lastError);
+    throw lastError; 
   }
 );
