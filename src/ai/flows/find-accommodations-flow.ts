@@ -35,6 +35,7 @@ export type FindAccommodationsOutput = z.infer<typeof FindAccommodationsOutputSc
 
 // Main exported function
 export async function findAccommodations(input: FindAccommodationsInput): Promise<FindAccommodationsOutput> {
+  console.log(`[findAccommodationsFlow WRAPPER] Being called with: ${JSON.stringify(input)}`);
   return findAccommodationsGenkitFlow(input);
 }
 
@@ -122,6 +123,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     outputSchema: FindAccommodationsOutputSchema,
   },
   async (input) => {
+    console.log(`[findAccommodationsFlow] Flow received input: ${JSON.stringify(input)}`); // New log
     let parsedOutput: ParseAccommodationRequestOutput | null = null;
 
     if (input.query && input.query.trim() !== "") {
@@ -131,8 +133,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         console.log(`[findAccommodationsFlow] Parsed AI output: ${JSON.stringify(parsedOutput)}`);
       } catch (aiError) {
         console.error(`[findAccommodationsFlow] Error during parseAccommodationRequest: ${aiError instanceof Error ? aiError.message : String(aiError)}. Proceeding without parsed parameters.`);
-        // Optionally, re-throw or return an error object if AI parsing is critical
-        // For now, we proceed, and subsequent filters might not apply.
       }
     } else {
       console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing, will fetch default accommodations.");
@@ -151,7 +151,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
     constraints.push(orderBy('name')); 
-    if (!parsedOutput?.startDate && !parsedOutput?.minDurationDays && !input.query) { // Apply limit only for broad/initial searches
+    if (!parsedOutput?.startDate && !parsedOutput?.minDurationDays && !input.query) { 
         constraints.push(limit(10));
     }
 
@@ -213,7 +213,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         }
       } catch (e) {
         console.error("[findAccommodationsFlow] Error processing start/end date for availability:", e);
-        results = []; // Error during date processing, return no results for safety.
+        results = []; 
       }
     } else if (parsedOutput?.startDate && parsedOutput?.minDurationDays) {
       console.log(`[findAccommodationsFlow] Attempting duration filtering with startDate: ${parsedOutput.startDate}, minDuration: ${parsedOutput.minDurationDays}`);
@@ -231,7 +231,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
             for (const acc of results) {
               let foundSlot = false;
               for (let d = minDuration; d <= maxDuration; d++) {
-                const potentialEndDate = addDays(reqStart, d - 1); // d-1 because duration includes start day
+                const potentialEndDate = addDays(reqStart, d - 1); 
                 if (await isDateRangeAvailable(acc.id, reqStart, potentialEndDate)) {
                   console.log(`[findAccommodationsFlow] ACC_ID: ${acc.id} (${acc.name}) IS available for duration ${d} days starting ${format(reqStart, 'yyyy-MM-dd')}.`);
                   foundSlot = true;
@@ -271,3 +271,5 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     return { accommodations: results, parsedRequest: parsedOutput };
   }
 );
+
+    
