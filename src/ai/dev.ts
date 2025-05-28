@@ -1,3 +1,4 @@
+
 // The dotenv/config module will be preloaded via the --require flag in package.json scripts,
 // so explicit dotenv.config() calls are removed from here.
 // It will automatically load the .env file from the project root.
@@ -8,6 +9,8 @@ console.log("--- src/ai/dev.ts starting execution ---");
 // Ensure these imports happen after the dotenv configuration.
 console.log("[Genkit Dev] Proceeding to import AI flows...");
 
+// These imports register the flows with Genkit when `genkit start` is run.
+// They are also imported by the Next.js API route handler.
 import '@/ai/flows/parse-accommodation-request';
 import '@/ai/flows/find-accommodations-flow';
 import '@/ai/flows/generate-accommodation-description-flow';
