@@ -51,6 +51,7 @@ export type ParseAccommodationRequestOutput = z.infer<typeof ParseAccommodationR
 export async function parseAccommodationRequest(
   input: ParseAccommodationRequestInput
 ): Promise<ParseAccommodationRequestOutput> {
+  console.log(`[parseAccommodationRequest WRAPPER] Calling flow with input: ${JSON.stringify(input)}`);
   return parseAccommodationRequestFlow(input);
 }
 
@@ -79,28 +80,48 @@ const parseAccommodationRequestFlow = ai.defineFlow(
     outputSchema: ParseAccommodationRequestOutputSchema,
   },
   async (input) => {
+    console.log(`[parseAccommodationRequestFlow] Flow invoked with input: ${JSON.stringify(input)}`);
     const MAX_RETRIES = 2; // Total 3 attempts (1 initial + 2 retries)
     const RETRY_DELAY_MS = 1500;
     let lastError: any = null;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model with input: ${JSON.stringify(input)}`);
+        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
         const {output} = await prompt(input);
-        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Parsed amenities: ${JSON.stringify(output?.amenities)}, Parsed bedrooms: ${output?.bedrooms}`);
+        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Raw output: ${JSON.stringify(output)}`);
+        
+        // Validate output against schema (Genkit prompt does this, but an explicit check can be useful for debugging)
+        try {
+          ParseAccommodationRequestOutputSchema.parse(output); 
+          console.log(`[parseAccommodationRequestFlow] AI output successfully validated against Zod schema.`);
+        } catch (zodError) {
+          console.error(`[parseAccommodationRequestFlow] Zod validation failed for AI output on attempt ${attempt + 1}:`, zodError);
+          // Decide if this should be a retryable error or a hard fail
+          // For now, let's treat it as a hard fail for this attempt, but it won't retry unless it's also a 503
+          throw zodError; 
+        }
+        
         return output!;
       } catch (error: any) {
         lastError = error;
-        console.error(`[parseAccommodationRequestFlow] Error during AI call (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error);
-        if (error.message && (error.message.includes("503") || error.message.includes("overloaded"))) {
+        console.error(`[parseAccommodationRequestFlow] Error during AI call or validation (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error); // Log the full error object
+        
+        // Check for Zod validation error specifically if needed, otherwise check for common retryable errors
+        if (error.message && (error.message.includes("503") || error.message.includes("overloaded") || (error.name === 'ZodError' && attempt < MAX_RETRIES ))) {
           if (attempt < MAX_RETRIES) {
-            console.warn(`[parseAccommodationRequestFlow] AI model overloaded. Retrying in ${RETRY_DELAY_MS * (attempt + 1) / 1000}s...`);
-            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1) ));
+            const delay = RETRY_DELAY_MS * (attempt + 1);
+            console.warn(`[parseAccommodationRequestFlow] AI model issue or validation error. Retrying in ${delay / 1000}s...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
           } else {
-            console.error(`[parseAccommodationRequestFlow] AI model overloaded. Max retries reached.`);
-            break;
+            console.error(`[parseAccommodationRequestFlow] AI model issue or validation error. Max retries reached.`);
+            break; 
           }
-        } else {
+        } else if (error.name === 'ZodError') {
+          console.error(`[parseAccommodationRequestFlow] AI output did not match schema and not retrying.`, error.issues);
+          throw error; // Rethrow Zod errors if not retrying
+        }
+         else {
           console.error(`[parseAccommodationRequestFlow] Non-retryable error during AI call.`);
           throw error; // Rethrow non-retryable errors immediately
         }
@@ -110,4 +131,3 @@ const parseAccommodationRequestFlow = ai.defineFlow(
     throw lastError; // Throw the last error if all retries fail
   }
 );
-

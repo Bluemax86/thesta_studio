@@ -1,4 +1,4 @@
-# **App Name**: EcoResort Booker
+# **App Name**: Thesta
 
 ## Core Features:
 
