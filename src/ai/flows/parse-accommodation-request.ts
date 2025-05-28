@@ -85,27 +85,29 @@ const parseAccommodationRequestFlow = ai.defineFlow(
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
+        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model with input: ${JSON.stringify(input)}`);
         const {output} = await prompt(input);
         console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Parsed amenities: ${JSON.stringify(output?.amenities)}, Parsed bedrooms: ${output?.bedrooms}`);
         return output!;
       } catch (error: any) {
         lastError = error;
-        if (error.message && error.message.includes("503 Service Unavailable")) {
+        console.error(`[parseAccommodationRequestFlow] Error during AI call (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error);
+        if (error.message && (error.message.includes("503") || error.message.includes("overloaded"))) {
           if (attempt < MAX_RETRIES) {
-            console.warn(`[parseAccommodationRequestFlow] AI model overloaded (503). Retrying in ${RETRY_DELAY_MS / 1000}s (Attempt ${attempt + 1}/${MAX_RETRIES + 1})...`);
-            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1) )); // Increasing delay
+            console.warn(`[parseAccommodationRequestFlow] AI model overloaded. Retrying in ${RETRY_DELAY_MS * (attempt + 1) / 1000}s...`);
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1) ));
           } else {
-            console.error(`[parseAccommodationRequestFlow] AI model overloaded (503). Max retries reached. Error: ${error.message}`);
-            break; 
+            console.error(`[parseAccommodationRequestFlow] AI model overloaded. Max retries reached.`);
+            break;
           }
         } else {
-          console.error(`[parseAccommodationRequestFlow] Non-retryable error during AI call: ${error.message}`);
-          throw error;
+          console.error(`[parseAccommodationRequestFlow] Non-retryable error during AI call.`);
+          throw error; // Rethrow non-retryable errors immediately
         }
       }
     }
-    console.error(`[parseAccommodationRequestFlow] Throwing last error after retries: ${lastError.message}`);
-    throw lastError;
+    console.error(`[parseAccommodationRequestFlow] Throwing last error after retries:`, lastError);
+    throw lastError; // Throw the last error if all retries fail
   }
 );
+
