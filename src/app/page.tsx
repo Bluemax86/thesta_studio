@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from 'next/navigation';
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { Accommodation, UserProfile } from "@/lib/types";
@@ -49,6 +49,7 @@ export default function HomePage() {
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
+          // Continue to render homepage if profile fetch fails for non-essential redirect
         }
       }
       setCheckingAuth(false); // Auth check done, not an admin or no user
@@ -58,7 +59,7 @@ export default function HomePage() {
   }, [router]);
 
   const handleSearch = async (query: string) => {
-    console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`); // Client-side log
+    console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`);
     setIsLoadingAiParse(true);
     setError(null);
 
@@ -68,9 +69,10 @@ export default function HomePage() {
 
     try {
       const result = await findAccommodations({ query });
-      console.log("[HomePage] findAccommodations result:", result);
+      console.log("[HomePage] findAccommodations result:", result); 
       const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest } = result;
 
+      // For empty query (initial load), only set parsedRequest if it's meaningful
       if (!query) {
         if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== "")) {
           setParsedRequest(flowParsedRequest);
@@ -117,15 +119,19 @@ export default function HomePage() {
   };
   
   useEffect(() => {
+    // Only perform initial search if auth check is done and it's not already done
     if (!checkingAuth && !initialLoadDone) {
       const performInitialSearch = async () => {
+        // Double check if user is admin to avoid race condition with the other effect
         if (auth.currentUser) {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
-            return;
+            // Admin check in the other effect should have redirected, but double-check to avoid call
+            return; 
           }
         }
+        // Ensure initial search hasn't been done yet to prevent multiple calls
         if (!initialLoadDone) { 
           handleSearch("");
         }
@@ -133,7 +139,7 @@ export default function HomePage() {
       performInitialSearch();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkingAuth, initialLoadDone]); 
+  }, [checkingAuth, initialLoadDone]); // Dependencies ensure this runs when auth state is resolved & initial load status changes
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -149,6 +155,7 @@ export default function HomePage() {
     }
   }, [isMobile, selectedAccommodation]);
 
+
   if (checkingAuth) {
     return (
       <div className="flex flex-col min-h-screen items-center justify-center bg-background">
@@ -158,6 +165,7 @@ export default function HomePage() {
     );
   }
 
+  // Only show the card if there's an error OR if parsedRequest is non-null and has actual values
   const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== ""));
 
   return (

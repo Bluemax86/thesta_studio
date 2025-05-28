@@ -35,7 +35,7 @@ export type FindAccommodationsOutput = z.infer<typeof FindAccommodationsOutputSc
 
 // Main exported function (Server Action)
 export async function findAccommodations(input: FindAccommodationsInput): Promise<FindAccommodationsOutput> {
-  console.log(`[EXPORTED findAccommodations ACTION] Being called with: ${JSON.stringify(input)}`); // NEW LOG
+  console.log(`[EXPORTED findAccommodations ACTION] Being called with: ${JSON.stringify(input)}`);
   return findAccommodationsGenkitFlow(input);
 }
 
@@ -135,19 +135,16 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         console.log(`[findAccommodationsFlow] Parsed AI output from parseAccommodationRequest: ${JSON.stringify(parsedOutput)}`);
         if (!parsedOutput || Object.keys(parsedOutput).length === 0) {
             console.warn(`[findAccommodationsFlow] AI parsing resulted in empty or null output for non-empty query: "${input.query}". Treating as parsing failure for specific filters.`);
-            parsedOutput = null; // Treat as parsing failure for subsequent specific filters
+            parsedOutput = null; 
         }
       } catch (aiError: any) {
         console.error(`[findAccommodationsFlow] Error during parseAccommodationRequest: ${aiError?.message || String(aiError)}. Proceeding without parsed parameters.`);
-        parsedOutput = null; // Ensure parsedOutput is null on error
+        parsedOutput = null;
       }
     } else {
       console.log("[findAccommodationsFlow] Empty query received. Skipping AI parsing, will fetch default accommodations.");
-      // parsedOutput remains null, which is correct for empty query.
     }
 
-    // If it was a non-empty query but AI parsing failed (parsedOutput is null), return empty results.
-    // This prevents showing default listings if the user intended a specific, but unparseable, query.
     if (isNonEmptyQuery && parsedOutput === null) {
       console.warn(`[findAccommodationsFlow] AI parsing failed for a non-empty query ("${input.query}"). Returning empty accommodations list.`);
       return { accommodations: [], parsedRequest: null };
@@ -166,10 +163,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
     constraints.push(orderBy('name'));
-    // Apply limit only if no specific date or duration filters are present from AI parsing,
-    // or if it's an empty query (initial load).
-    // If parsedOutput is null (empty query OR failed parse of non-empty query that didn't ask for dates), limit is applied.
-    // If parsedOutput exists AND has startDate OR minDurationDays, limit is NOT applied here yet.
     if (!parsedOutput || (!parsedOutput.startDate && !parsedOutput.minDurationDays)) {
         constraints.push(limit(10));
     }
@@ -208,7 +201,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       } as Accommodation;
     });
 
-    // Date-based filtering
     if (parsedOutput?.startDate && parsedOutput?.endDate) {
       console.log(`[findAccommodationsFlow] Attempting date filtering with AI-parsed startDate: ${parsedOutput.startDate}, endDate: ${parsedOutput.endDate}`);
       try {
@@ -273,7 +265,6 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
       }
     }
 
-    // Amenity-based filtering
     if (parsedOutput?.amenities && parsedOutput.amenities.length > 0) {
       const requestedAmenitiesLower = parsedOutput.amenities.map(a => a.toLowerCase());
       results = results.filter(acc => {
