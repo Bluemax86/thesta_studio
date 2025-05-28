@@ -1,7 +1,7 @@
 
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
-import { firebase } from "@genkit-ai/firebase"; // For potential future use like auth context
+// import { firebase } from "@genkit-ai/firebase"; // Temporarily removed due to export issue
 
 // Ensure Firebase app is initialized here if Genkit needs it directly,
 // though flows typically import from @/lib/firebase.
@@ -11,7 +11,7 @@ import { firebase } from "@genkit-ai/firebase"; // For potential future use like
 export const ai = genkit({
   plugins: [
     googleAI(),
-    firebase() // Add firebase plugin if you plan to use Genkit's Firebase integrations
+    // firebase() // Temporarily removed
   ],
   // model: 'googleai/gemini-2.0-flash', // Model can be specified per-prompt or globally
 });
