@@ -58,27 +58,26 @@ export default function HomePage() {
   }, [router]);
 
   const handleSearch = async (query: string) => {
+    console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`); // Client-side log
     setIsLoadingAiParse(true);
     setError(null);
 
-    if (query) { // User-initiated search
-      setParsedRequest(null); // Clear previous parsed results for a new search
+    if (query) { 
+      setParsedRequest(null); 
     }
 
     try {
-      console.log(`[HomePage] handleSearch called with query: "${query}"`);
       const result = await findAccommodations({ query });
       console.log("[HomePage] findAccommodations result:", result);
       const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest } = result;
 
-      // For empty initial query, only set parsedRequest if it's meaningful
       if (!query) {
         if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== "")) {
           setParsedRequest(flowParsedRequest);
         } else {
-          setParsedRequest(null); // Ensure no "interpreted params" show if AI returns nothing meaningful
+          setParsedRequest(null); 
         }
-      } else { // User-initiated search with a query string
+      } else { 
         setParsedRequest(flowParsedRequest);
       }
       
@@ -111,7 +110,7 @@ export default function HomePage() {
       setSearchResults([]);
     } finally {
       setIsLoadingAiParse(false);
-      if (!query) { // Only set initialLoadDone for the very first, empty query call
+      if (!query && !initialLoadDone) { 
         setInitialLoadDone(true);
       }
     }
@@ -119,28 +118,22 @@ export default function HomePage() {
   
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
-      // This effect ensures that if we are done checking auth,
-      // and the initial load hasn't been triggered yet (and we're not an admin being redirected),
-      // then we trigger the initial search.
       const performInitialSearch = async () => {
-        // Check one last time if we are an admin, to prevent race condition with the redirect effect
         if (auth.currentUser) {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
-            // Admin detected, redirect effect should handle it. Do nothing here.
             return;
           }
         }
-        // If not an admin or no user, proceed with initial search.
-        if (!initialLoadDone) { // Ensure it only runs once
+        if (!initialLoadDone) { 
           handleSearch("");
         }
       };
       performInitialSearch();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkingAuth, initialLoadDone]); // Dependencies ensure this runs when auth status is known & initial load not done.
+  }, [checkingAuth, initialLoadDone]); 
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -165,7 +158,6 @@ export default function HomePage() {
     );
   }
 
-  // Determine if the "Interpreted Search Parameters" card should be shown
   const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && String(v).trim() !== ""));
 
   return (
@@ -232,7 +224,7 @@ export default function HomePage() {
           <Sheet open={!!selectedAccommodation && isMobile} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDetails(); }}>
              <SheetPortal>
               <SheetOverlay />
-              <SheetContent side="right" className="w-[90vw] max-w-md p-0 border-l-0 shadow-2xl" aria-describedby={undefined} aria-description={undefined}>
+              <SheetContent side="right" className="w-[90vw] max-w-md p-0 border-l-0 shadow-2xl" aria-describedby={undefined}> {/* Removed aria-description */}
                    <AccommodationDetailsPanel
                       accommodation={selectedAccommodation}
                       onClose={handleCloseDetails}
