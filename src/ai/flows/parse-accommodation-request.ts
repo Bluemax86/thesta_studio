@@ -57,7 +57,7 @@ export async function parseAccommodationRequest(
 
 const prompt = ai.definePrompt({
   name: 'parseAccommodationRequestPrompt',
-  model: 'googleai/gemini-1.5-flash-latest', // Added model specification
+  model: 'googleai/gemini-1.5-flash-latest',
   input: {schema: ParseAccommodationRequestInputSchema},
   output: {schema: ParseAccommodationRequestOutputSchema},
   prompt: `You are an AI assistant designed to parse accommodation requests from natural language.
@@ -68,9 +68,17 @@ const prompt = ai.definePrompt({
 
   Request: {{{request}}}
 
-  If any information is not explicitly provided, leave the corresponding output field empty. Dates MUST be in ISO 8601 format (YYYY-MM-DD). Do not invent dates if they are not provided.
-  Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
-  If the user mentions "1 bedroom", "2 bedrooms", "a three-bedroom place", etc., extract the number of bedrooms.
+  IMPORTANT:
+  - Only include a field in your output JSON if the information for it is explicitly provided in the user's request. If a field is not mentioned, omit it entirely from your JSON output.
+  - Dates MUST be in ISO 8601 format (YYYY-MM-DD).
+  - Year Inference:
+    - If a specific year is mentioned in the request (e.g., "June 2025"), use that year.
+    - If no year is specified (e.g., "June 19th"), assume the current year.
+    - However, if using the current year makes the specified month and day a date that has already passed, then assume the next year instead.
+    (For context, assume the current date is approximately ${new Date().toISOString().split('T')[0]} when making this "has passed" determination).
+  - Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
+  - If the user mentions "1 bedroom", "2 bedrooms", "a three-bedroom place", etc., extract the number of bedrooms.
+  - Do not invent values for fields not mentioned. For example, if the user says "for 2 people" assume it's 2 adults and do not add a "children" field unless children are explicitly mentioned.
 `,
 });
 
@@ -93,47 +101,61 @@ const parseAccommodationRequestFlow = ai.defineFlow(
         console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Raw output: ${JSON.stringify(output)}`);
         
         try {
+          // Validate the AI output. Zod will strip out any extra fields not in the schema if `passthrough()` isn't used.
+          // Since all fields in schema are optional, an empty object {} is valid if AI omits everything.
           ParseAccommodationRequestOutputSchema.parse(output); 
           console.log(`[parseAccommodationRequestFlow] AI output successfully validated against Zod schema.`);
         } catch (zodError: any) {
           console.error(`[parseAccommodationRequestFlow] Zod validation failed for AI output on attempt ${attempt + 1}:`, zodError.issues || zodError);
-          lastError = zodError; // Store Zod error as lastError
-          // If Zod validation fails, it's a critical error for this attempt, treat similar to other errors
+          lastError = zodError; 
           if (attempt < MAX_RETRIES) {
             const delay = RETRY_DELAY_MS * (attempt + 1);
             console.warn(`[parseAccommodationRequestFlow] Zod validation failed. Retrying in ${delay / 1000}s...`);
             await new Promise(resolve => setTimeout(resolve, delay));
-            continue; // Go to next attempt
+            continue; 
           } else {
              console.error(`[parseAccommodationRequestFlow] Zod validation failed. Max retries reached.`);
-             break; // Break loop if max retries reached for Zod error
+             break; 
           }
         }
         
         return output!;
       } catch (error: any) {
         lastError = error;
-        console.error(`[parseAccommodationRequestFlow] Error during AI call (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error); // Log the full error object
+        console.error(`[parseAccommodationRequestFlow] Error during AI call (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error);
         
         const errorMessage = String(error.message || error);
-        if (errorMessage.includes("503") || errorMessage.includes("overloaded") || errorMessage.includes("model is overloaded")) {
+        // Check for common retryable errors like model overload or temporary unavailability
+        if (errorMessage.includes("503") || errorMessage.includes("overloaded") || errorMessage.includes("model is overloaded") || errorMessage.includes("Service Unavailable")) {
           if (attempt < MAX_RETRIES) {
             const delay = RETRY_DELAY_MS * (attempt + 1);
             console.warn(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Retrying in ${delay / 1000}s...`);
             await new Promise(resolve => setTimeout(resolve, delay));
           } else {
             console.error(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Max retries reached.`);
+            lastError = new Error(`AI model is temporarily overloaded. Please try again later. Original error: ${errorMessage}`);
             break; 
           }
         } else {
-          // Non-retryable error (like auth, invalid arg, etc.) or Zod error after retries
-          console.error(`[parseAccommodationRequestFlow] Non-retryable error or max retries reached for other errors.`);
-          throw lastError; // Rethrow the last encountered error
+          console.error(`[parseAccommodationRequestFlow] Non-retryable error or max retries reached for other errors. Error: ${errorMessage}`);
+          // Ensure lastError is an actual Error object for consistent handling upstream
+          if (!(lastError instanceof Error)) {
+            lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
+          }
+          throw lastError;
         }
       }
     }
-    // If loop finishes due to max retries without returning, throw the last error.
+    // If loop finishes due to max retries (e.g. for 503 errors), throw the last error encountered.
+    // This ensures the calling flow knows about the persistent failure.
     console.error(`[parseAccommodationRequestFlow] Throwing last error after all retries:`, lastError);
+     // Ensure lastError is an actual Error object
+    if (lastError && !(lastError instanceof Error)) {
+        lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
+    } else if (!lastError) {
+        lastError = new Error("Unknown error in parseAccommodationRequestFlow after retries.");
+    }
     throw lastError; 
   }
 );
+
