@@ -1,7 +1,7 @@
 
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
-import { firebase } from "@genkit-ai/firebase/plugin"; // For potential future use like auth context
+import { firebase } from "@genkit-ai/firebase"; // For potential future use like auth context
 
 // Ensure Firebase app is initialized here if Genkit needs it directly,
 // though flows typically import from @/lib/firebase.
