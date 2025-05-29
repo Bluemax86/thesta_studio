@@ -60,25 +60,13 @@ const prompt = ai.definePrompt({
   model: 'googleai/gemini-1.5-flash-latest',
   input: {schema: ParseAccommodationRequestInputSchema},
   output: {schema: ParseAccommodationRequestOutputSchema},
-  prompt: `You are an AI assistant designed to parse accommodation requests from natural language.
-
-  Extract the number of adults, number of children, desired number of bedrooms, desired check-in date, desired check-out date,
-  minimum duration of stay in days, maximum duration of stay in days, and any mentioned amenities from the following request.
-  For amenities, list common terms like "Pool", "WiFi", "Kitchen", "Parking", "Air Conditioning", "Beach Access", "Gym", "Hot Tub". Capitalize the first letter of each amenity.
-
+  prompt: `You are an expert reservation agent. You can read a natural language prompt and decipher the different components to enable a reservation search for available accommodation.
+   From the prompt you should extract the start date and the end date for the date range requested,
+    maximum number of days, minimum number of days, 
+    how many adults, the type of accommodation, any amenities listed and how many bedrooms requested.
+     Not all the information may be provided, so extract only the information entered in the prompt.
+      Here is the prompt:
   Request: {{{request}}}
-
-  IMPORTANT:
-  - Only include a field in your output JSON if the information for it is explicitly provided in the user's request. If a field is not mentioned, omit it entirely from your JSON output.
-  - Dates MUST be in ISO 8601 format (YYYY-MM-DD).
-  - Year Inference:
-    - If a specific year is mentioned in the request (e.g., "June 2025"), use that year.
-    - If no year is specified (e.g., "June 19th"), assume the current year.
-    - However, if using the current year makes the specified month and day a date that has already passed, then assume the next year instead.
-    (For context, assume the current date is approximately ${new Date().toISOString().split('T')[0]} when making this "has passed" determination).
-  - Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
-  - If the user mentions "1 bedroom", "2 bedrooms", "a three-bedroom place", etc., extract the number of bedrooms.
-  - Do not invent values for fields not mentioned. For example, if the user says "for 2 people" assume it's 2 adults and do not add a "children" field unless children are explicitly mentioned.
 `,
 });
 
