@@ -11,7 +11,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import type { Accommodation, AvailabilityData, AccommodationType } from '@/lib/types';
+import type { Accommodation, AvailabilityData, typeOfAccommodation } from '@/lib/types';
 import { parseAccommodationRequest, type ParseAccommodationRequestOutput } from './parse-accommodation-request';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, doc, getDoc, QueryConstraint, limit, orderBy } from 'firebase/firestore';
@@ -151,8 +151,8 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
     const constraints: QueryConstraint[] = [];
-    if (parsedOutput?.adults) {
-      const totalGuests = (parsedOutput.adults || 0) + (parsedOutput.children || 0);
+    if (parsedOutput?.numberOfAdults) {
+      const totalGuests = (parsedOutput.numberOfAdults || 0) + (parsedOutput.children || 0);
       if (totalGuests > 0) {
         constraints.push(where('maxGuests', '>=', totalGuests));
       }
@@ -163,7 +163,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
     }
 
     constraints.push(orderBy('name'));
-    if (!parsedOutput || (!parsedOutput.startDate && !parsedOutput.minDurationDays)) {
+    if (!parsedOutput || (!parsedOutput.startDate && !parsedOutput.maximumNumberOfDays)) {
         constraints.push(limit(10));
     }
 
@@ -186,7 +186,7 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         id: docSnapshot.id,
         ownerId: data.ownerId || '',
         name: data.name,
-        type: data.type as AccommodationType,
+        type: data.type as typeOfAccommodation,
         location: data.location,
         pricePerNight: data.pricePerNight,
         bedrooms: data.bedrooms ?? 0,
@@ -227,8 +227,8 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
         console.error("[findAccommodationsFlow] Error processing start/end date for availability. Returning no results for this query.", e);
         results = [];
       }
-    } else if (parsedOutput?.startDate && parsedOutput?.minDurationDays) {
-      console.log(`[findAccommodationsFlow] Attempting duration filtering with startDate: ${parsedOutput.startDate}, minDuration: ${parsedOutput.minDurationDays}`);
+    } else if (parsedOutput?.startDate && parsedOutput?.maximumNumberOfDays) {
+      console.log(`[findAccommodationsFlow] Attempting duration filtering with startDate: ${parsedOutput.startDate}, minDuration: ${parsedOutput.maximumNumberOfDays}`);
       try {
         const reqStart = parseISO(parsedOutput.startDate);
         if (!isValid(reqStart) || isNaN(reqStart.getTime())) {
@@ -236,8 +236,8 @@ const findAccommodationsGenkitFlow = ai.defineFlow(
             results = [];
         } else {
             console.log(`[findAccommodationsFlow] Parsed start date for duration filtering: reqStart=${format(reqStart, 'yyyy-MM-dd')}`);
-            const minDuration = parsedOutput.minDurationDays;
-            const maxDuration = parsedOutput.maxDurationDays || minDuration;
+            const minDuration = parsedOutput.maximumNumberOfDays;
+            const maxDuration = parsedOutput.minimumNumberOfDays || minDuration;
 
             const dateFilteredAccommodations: Accommodation[] = [];
             for (const acc of results) {

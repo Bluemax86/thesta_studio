@@ -27,19 +27,19 @@ const ParseAccommodationRequestOutputSchema = z.object({
     .string()
     .optional()
     .describe('The desired check-out date in ISO 8601 format (YYYY-MM-DD). Example: "2025-06-30".'),
-  minDurationDays: z
+  maximumNumberOfDays: z
     .number()
     .int()
     .min(1)
     .optional()
     .describe('The minimum duration of stay in days. Example: 4 for "4 nights".'),
-  maxDurationDays: z
+  minimumNumberOfDays: z
     .number()
     .int()
     .min(1)
     .optional()
     .describe('The maximum duration of stay in days. Example: 4 for "4 nights".'),
-  adults: z.number().int().min(1).optional().describe('The number of adults. Example: 2.'),
+  numberOfAdults: z.number().int().min(1).optional().describe('The number of numberOfAdults. Example: 2.'),
   children: z.number().int().min(0).optional().describe('The number of children.'),
   amenities: z
     .array(z.string())
@@ -75,7 +75,7 @@ const prompt = ai.definePrompt({
   2.  End Date: The desired check-out date. If a duration (e.g., "for 7 days", "for a week") is mentioned along with a start date, calculate the end date. Format as YYYY-MM-DD.
   3.  Minimum Number of Days: If the user specifies a duration (e.g., "for 5 nights", "a week long"), extract this as an integer representing the number of nights.
   4.  Maximum Number of Days: If the user specifies a flexible duration or a range (e.g., "for 3 to 5 days"), use the upper limit. Otherwise, this can be the same as the minimum if a single duration is given.
-  5.  Number of Adults: The number of adults for the booking.
+  5.  Number of numberOfAdults: The number of numberOfAdults for the booking.
   6.  Number of Children: The number of children. (Omit if not specified)
   7.  Amenities: A list of amenities requested by the user (e.g., Pool, WiFi, Kitchen). Capitalize the first letter of each amenity.
   8.  Bedrooms Requested: The desired number of bedrooms. (Omit if not specified)
@@ -86,9 +86,9 @@ const prompt = ai.definePrompt({
   {
     "startDate": "CURRENT_YEAR-06-01",
     "endDate": "CURRENT_YEAR-06-05", // Calculated: June 1 + 4 nights = check-out June 5
-    "minDurationDays": 4,
-    "maxDurationDays": 4,
-    "adults": 2,
+    "maximumNumberOfDays": 4,
+    "minimumNumberOfDays": 4,
+    "numberOfAdults": 2,
     "amenities": ["Pool"]
   }
   (Note: "bedrooms", "children", "accommodationType" would be omitted as they are not in the example request)

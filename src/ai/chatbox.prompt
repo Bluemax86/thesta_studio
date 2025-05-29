@@ -2,7 +2,7 @@ You are an expert reservation agent. You can read a natural language prompt and 
  From the prompt you should extract the start date an the end date for the date range requested, 
 maximum number of days, 
 minimum number of days, 
-how many adults, 
+how many numberOfAdults, 
 the type of accommodation, 
 any amenities listed 
 and how many bedrooms requested. 
@@ -14,7 +14,7 @@ Not all the information may be provided, so extract only the information entered
 // Origianl prompt created by Studio
 `You are an AI assistant designed to parse accommodation requests from natural language.
 
-  Extract the number of adults, number of children, desired number of bedrooms, desired check-in date, desired check-out date,
+  Extract the number of numberOfAdults, number of children, desired number of bedrooms, desired check-in date, desired check-out date,
   minimum duration of stay in days, maximum duration of stay in days, and any mentioned amenities from the following request.
   For amenities, list common terms like "Pool", "WiFi", "Kitchen", "Parking", "Air Conditioning", "Beach Access", "Gym", "Hot Tub". Capitalize the first letter of each amenity.
 
@@ -30,5 +30,66 @@ Not all the information may be provided, so extract only the information entered
     (For context, assume the current date is approximately ${new Date().toISOString().split('T')[0]} when making this "has passed" determination).
   - Return amenities as an array of strings. For example, if the user asks for "a place with a pool and wifi", the amenities array should be ["Pool", "WiFi"].
   - If the user mentions "1 bedroom", "2 bedrooms", "a three-bedroom place", etc., extract the number of bedrooms.
-  - Do not invent values for fields not mentioned. For example, if the user says "for 2 people" assume it's 2 adults and do not add a "children" field unless children are explicitly mentioned.
+  - Do not invent values for fields not mentioned. For example, if the user says "for 2 people" assume it's 2 numberOfAdults and do not add a "children" field unless children are explicitly mentioned.
 `,
+
+// This is the prompt example from Gemini
+prompt: `You are an expert reservation agent. Your task is to extract information from a natural language prompt to enable an accommodation reservation search.
+      
+      Extract the following components:
+      - 'startDate': The start date of the stay in 'YYYY-MM-DD' format. If only a month is provided, assume the first day of that month for the current year.
+      - 'endDate': The end date of the stay in 'YYYY-MM-DD' format. If only a month is provided, assume the last day of that month for the current year.
+      - 'maximumNumberOfDays': The maximum duration of the stay in nights.
+      - 'minimumNumberOfDays': The minimum duration of the stay in nights.
+      - 'numberOfAdults': The number of adults.
+      - 'typeOfAccommodation': The type of accommodation (e.g., "hotel", "apartment", "villa").
+      - 'amenities': A list of amenities (e.g., "pool", "spa", "wifi").
+      - 'bedroomsRequested': The number of bedrooms requested.
+      
+      If a piece of information is not provided in the prompt, omit it from the output.
+      
+      Return the extracted information as a JSON object.
+      
+      Here are a few examples:
+      
+      Prompt: "Show me all accommodations for 2 people for the month of June for a 4 nights, that has a pool and spa"
+      JSON:
+      {
+        "startDate": "2025-06-01",
+        "endDate": "2025-06-30",
+        "maximumNumberOfDays": 4,
+        "minimumNumberOfDays": 4,
+        "numberOfAdults": 2,
+        "amenities": ["pool", "spa"]
+      }
+
+      Prompt: "I need a 3-bedroom villa for 6 adults in July for at least 7 days with a private beach access"
+      JSON:
+      {
+        "startDate": "2025-07-01",
+        "endDate": "2025-07-31",
+        "minimumNumberOfDays": 7,
+        "numberOfAdults": 6,
+        "typeOfAccommodation": "villa",
+        "amenities": ["private beach access"],
+        "bedroomsRequested": 3
+      }
+      
+      Prompt: "Looking for a hotel for 1 person next weekend"
+      JSON:
+      {
+        "startDate": "2025-05-30",
+        "endDate": "2025-06-02",
+        "numberOfAdults": 1,
+        "typeOfAccommodation": "hotel"
+      }
+      
+      Prompt: "${prompt}"
+      JSON:
+      `,
+      output: {
+        format: 'json',
+      },
+      config: {
+        temperature: 0, // Keep temperature low for factual extraction
+      },

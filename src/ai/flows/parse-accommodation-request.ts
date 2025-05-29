@@ -20,45 +20,24 @@ export type ParseAccommodationRequestInput = z.infer<typeof ParseAccommodationRe
 
 // Updated schema to match Gemini output (as per user request)
 const ParseAccommodationRequestOutputSchema = z.object({
-  startDate: z
-    .string()
-    .optional()
-    .describe('The desired check-in date in ISO 8601 format (YYYY-MM-DD). Example: "2025-06-01".'),
-  endDate: z
-    .string()
-    .optional()
-    .describe('The desired check-out date in ISO 8601 format (YYYY-MM-DD). Example: "2025-06-30".'),
-  minDurationDays: z
-    .number()
-    .int()
-    .min(1)
-    .optional()
-    .describe('The minimum duration of stay in days. Example: 4 for "4 nights".'),
-  maxDurationDays: z
-    .number()
-    .int()
-    .min(1)
-    .optional()
-    .describe('The maximum duration of stay in days. Example: 4 for "4 nights".'),
-  adults: z.number().int().min(1).optional().describe('The number of adults. Example: 2.'),
+  startDate: z.string().optional().describe('The desired check-in date in ISO 8601 format (YYYY-MM-DD). Example: "2025-06-01".'),
+  endDate: z.string().optional().describe('The desired check-out date in ISO 8601 format (YYYY-MM-DD). Example: "2025-06-30".'),
+  maximumNumberOfDays: z.number().int().min(1).optional().describe('The minimum duration of stay in days. Example: 4 for "4 nights".'),
+  minimumNumberOfDays: z.number().int().min(1).optional().describe('The maximum duration of stay in days. Example: 4 for "4 nights".'),
+  numberOfAdults: z.number().int().min(1).optional().describe('The number of numberOfAdults. Example: 2.'),
   children: z.number().int().min(0).optional().describe('The number of children.'), // Kept from previous schema
-  amenities: z
-    .array(z.string())
-    .optional()
-    .describe('A list of amenities requested by the user (e.g., Pool, Spa). Capitalize the first letter of each amenity.'),
+  amenities: z.array(z.string()).optional().describe('A list of amenities requested by the user (e.g., Pool, Spa). Capitalize the first letter of each amenity.'),
   bedrooms: z.number().int().min(1).optional().describe('The desired number of bedrooms.'),
-  accommodationType: z // Added as per user request to match Gemini output
-    .string()
-    .optional()
-    .describe('The type of accommodation requested (e.g., Villa, Cabin).'),
+  typeOfAccommodation: z.string().optional().describe('The type of accommodation requested (e.g., Villa, Cabin).'), // Added as per user request to match Gemini output
 });
 export type ParseAccommodationRequestOutput = z.infer<typeof ParseAccommodationRequestOutputSchema>;
 
+ 
 export async function parseAccommodationRequest(
   input: ParseAccommodationRequestInput
 ): Promise<ParseAccommodationRequestOutput> {
   console.log(`[parseAccommodationRequest WRAPPER] Calling flow with input: ${JSON.stringify(input)}`);
-  return parseAccommodationRequestFlow(input);
+  return parseAccommodationRequestFlow();
 }
 
 // IMPORTANT: User has customized this prompt and instructed NOT TO CHANGE IT.
@@ -77,7 +56,7 @@ const prompt = ai.definePrompt({
   2.  End Date: The desired check-out date. If a duration (e.g., "for 7 days", "for a week") is mentioned along with a start date, calculate the end date. Format as YYYY-MM-DD.
   3.  Minimum Number of Days: If the user specifies a duration (e.g., "for 5 nights", "a week long"), extract this as an integer representing the number of nights.
   4.  Maximum Number of Days: If the user specifies a flexible duration or a range (e.g., "for 3 to 5 days"), use the upper limit. Otherwise, this can be the same as the minimum if a single duration is given.
-  5.  Number of Adults: The number of adults for the booking.
+  5.  Number of numberOfAdults: The number of numberOfAdults for the booking.
   6.  Number of Children: The number of children. (Omit if not specified)
   7.  Amenities: A list of amenities requested by the user (e.g., Pool, WiFi, Kitchen). Capitalize the first letter of each amenity.
   8.  Bedrooms Requested: The desired number of bedrooms. (Omit if not specified)
@@ -88,9 +67,9 @@ const prompt = ai.definePrompt({
   {
     "startDate": "CURRENT_YEAR-06-01",
     "endDate": "CURRENT_YEAR-06-05", // Calculated: June 1 + 4 nights = check-out June 5
-    "minDurationDays": 4,
-    "maxDurationDays": 4,
-    "adults": 2,
+    "maximumNumberOfDays": 4,
+    "minimumNumberOfDays": 4,
+    "numberOfAdults": 2,
     "amenities": ["Pool"]
   }
   (Note: "bedrooms", "children", "accommodationType" would be omitted as they are not in the example request)
@@ -102,68 +81,82 @@ const prompt = ai.definePrompt({
 const parseAccommodationRequestFlow = ai.defineFlow(
   {
     name: 'parseAccommodationRequestFlow',
-    inputSchema: ParseAccommodationRequestInputSchema,
+    inputSchema: z.string(), // ParseAccommodationRequestInputSchema,
     outputSchema: ParseAccommodationRequestOutputSchema,
   },
   async (input) => {
-    console.log(`[parseAccommodationRequestFlow] Flow invoked with input: ${JSON.stringify(input)}`);
-    const MAX_RETRIES = 2;
-    const RETRY_DELAY_MS = 1500;
-    let lastError: any = null;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        console.log(`[parseAccommodationRequestFlow] Attempt ${attempt + 1} to call AI model.`);
-        const {output} = await prompt(input);
-        console.log(`[parseAccommodationRequestFlow] AI model call successful on attempt ${attempt + 1}. Raw output: ${JSON.stringify(output)}`);
-        
-        // Validate output against schema. Genkit does this, but explicit validation helps with typed errors.
-        const validatedOutput = ParseAccommodationRequestOutputSchema.parse(output);
-        console.log(`[parseAccommodationRequestFlow] AI output successfully validated against Zod schema.`);
-        return validatedOutput;
-
-      } catch (error: any) {
-        lastError = error;
-        console.error(`[parseAccommodationRequestFlow] Error during AI call or validation (Attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error instanceof ZodError ? error.issues : error);
-        
-        const errorMessage = String(error.message || error);
-        if (errorMessage.includes("503") || errorMessage.includes("overloaded") || errorMessage.includes("model is overloaded") || errorMessage.includes("Service Unavailable")) {
-          if (attempt < MAX_RETRIES) {
-            const delay = RETRY_DELAY_MS * (attempt + 1);
-            console.warn(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Retrying in ${delay / 1000}s...`);
-            await new Promise(resolve => setTimeout(resolve, delay));
-          } else {
-            console.error(`[parseAccommodationRequestFlow] AI model overloaded or unavailable. Max retries reached.`);
-            lastError = new Error(`AI model is temporarily overloaded. Please try again later. Original error: ${errorMessage}`);
-            break; 
-          }
-        } else if (error instanceof ZodError) {
-          console.error('[parseAccommodationRequestFlow] Zod validation failed for AI output:', error.issues);
-          lastError = new Error(`AI output validation failed: ${error.issues.map(i => `${i.path.join('.')} - ${i.message}`).join(', ')}`);
-          // Do not retry on Zod errors as it means the AI's output structure is wrong.
-          break;
-        } else {
-          // For other errors (like API key issues, or unexpected Genkit errors), log them but don't automatically retry unless specifically a 503.
-          console.error(`[parseAccommodationRequestFlow] Non-retryable error or max retries reached for other errors. Error: ${errorMessage}`);
-          if (!(lastError instanceof Error)) {
-            // Ensure lastError is an Error object for consistent throwing
-             lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
-          }
-           // Do not break, let it retry for other non-503 errors up to MAX_RETRIES
-           if (attempt >= MAX_RETRIES) break; // Break if max retries reached
-           const delay = RETRY_DELAY_MS * (attempt + 1); // Apply delay for other retries as well
-           console.warn(`[parseAccommodationRequestFlow] Retrying non-503 error in ${delay / 1000}s...`);
-           await new Promise(resolve => setTimeout(resolve, delay));
-        }
+    const parsedData = await ai.generate({
+      model: 'googleai/gemini-1.5-flash-latest',
+      prompt: `You are an expert reservation agent. Your task is to extract information from a natural language prompt to enable an accommodation reservation search.
+      
+      Extract the following components:
+      - 'startDate': The start date of the stay in 'YYYY-MM-DD' format. If only a month is provided, assume the first day of that month for the current year.
+      - 'endDate': The end date of the stay in 'YYYY-MM-DD' format. If only a month is provided, assume the last day of that month for the current year.
+      - 'maximumNumberOfDays': The maximum duration of the stay in nights.
+      - 'minimumNumberOfDays': The minimum duration of the stay in nights.
+      - 'numberOfAdults': The number of adults.
+      - 'typeOfAccommodation': The type of accommodation (e.g., "hotel", "apartment", "villa").
+      - 'amenities': A list of amenities (e.g., "pool", "spa", "wifi").
+      - 'bedroomsRequested': The number of bedrooms requested.
+      
+      If a piece of information is not provided in the prompt, omit it from the output.
+      
+      Return the extracted information as a JSON object.
+      
+      Here are a few examples:
+      
+      Prompt: "Show me all accommodations for 2 people for the month of June for a 4 nights, that has a pool and spa"
+      JSON:
+      {
+        "startDate": "2025-06-01",
+        "endDate": "2025-06-30",
+        "maximumNumberOfDays": 4,
+        "minimumNumberOfDays": 4,
+        "numberOfAdults": 2,
+        "amenities": ["pool", "spa"]
       }
-    }
-    console.error(`[parseAccommodationRequestFlow] Throwing last error after all retries:`, lastError);
-    if (lastError && !(lastError instanceof Error)) {
-        lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
-    } else if (!lastError) {
-        lastError = new Error("Unknown error in parseAccommodationRequestFlow after retries.");
-    }
-    throw lastError; 
+
+      Prompt: "I need a 3-bedroom villa for 6 adults in July for at least 7 days with a private beach access"
+      JSON:
+      {
+        "startDate": "2025-07-01",
+        "endDate": "2025-07-31",
+        "minimumNumberOfDays": 7,
+        "numberOfAdults": 6,
+        "typeOfAccommodation": "villa",
+        "amenities": ["private beach access"],
+        "bedroomsRequested": 3
+      }
+      
+      Prompt: "Looking for a hotel for 1 person next weekend"
+      JSON:
+      {
+        "startDate": "2025-05-30",
+        "endDate": "2025-06-02",
+        "numberOfAdults": 1,
+        "typeOfAccommodation": "hotel"
+      }
+      
+      Prompt: "${prompt}"
+      JSON:
+      `,
+      output: {
+        format: 'json',
+      },
+      config: {
+        temperature: 0, // Keep temperature low for factual extraction
+      },
+    });
+
+    // The LLM's response is expected to be a JSON string.
+    const jsonResponse = parsedData.text;
+    const parsedObject = JSON.parse(jsonResponse);
+    console.log('[JSON Response]', jsonResponse );
+
+    // Validate the parsed object against the schema
+    console.log('[parseAccommodationRequestFlow]', ParseAccommodationRequestOutputSchema.parse(parsedObject) );
+    return ParseAccommodationRequestOutputSchema.parse(parsedObject);
   }
+  
 );
 

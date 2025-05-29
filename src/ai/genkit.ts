@@ -1,7 +1,9 @@
 
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
-// Flows are registered when their files are imported, e.g., in dev.ts or API routes.
+
+// Ensure Firebase app is initialized here if Genkit needs it directly,
+// though flows typically import from @/lib/firebase.
 
 const apiKey = process.env.GOOGLE_API_KEY;
 
