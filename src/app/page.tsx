@@ -38,7 +38,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user && auth.currentUser) { // Ensure auth.currentUser is also checked
+      if (user && auth.currentUser) { 
         try {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
@@ -46,15 +46,14 @@ export default function HomePage() {
             const userProfile = profileDocSnap.data() as UserProfile;
             if (userProfile.role === 'admin') {
               router.replace('/admin/dashboard');
-              return; // Important to return to prevent further state updates on this page
+              return; 
             }
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
-          // Allow non-admin users to proceed to homepage
         }
       }
-      setCheckingAuth(false); // Auth check complete, allow page to render or initial search to run
+      setCheckingAuth(false); 
     });
 
     return () => unsubscribe();
@@ -64,7 +63,11 @@ export default function HomePage() {
     console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`);
     setIsLoadingAiParse(true);
     setError(null);
-    setParsedRequest(null); // Reset parsed request before new search
+    
+    const isInitialEmptySearch = query.trim() === "" && !initialLoadDone;
+    if (isInitialEmptySearch) {
+      setParsedRequest(null); // Ensure no params card for initial default load
+    }
 
     try {
       const result: FindAccommodationsOutput = await findAccommodations({ query });
@@ -80,21 +83,15 @@ export default function HomePage() {
       } else if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
         setParsedRequest(flowParsedRequest);
       } else {
-        // If query was empty and no specific params were parsed, don't set parsedRequest to an empty object.
-        // Only set it if the AI genuinely parsed something or if there's an error to display.
-        if (query.trim() !== "") {
-            setParsedRequest(flowParsedRequest || null); // Keep null if AI returns nothing meaningful
-        } else {
-            setParsedRequest(null); // Explicitly null for initial empty query
-        }
+        setParsedRequest(null); // No meaningful params parsed
       }
 
     } catch (err) {
       console.error("Error finding accommodations on client:", err);
       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
       setError(`Sorry, I couldn't process your request. ${errorMessage}`);
-      setSearchResults([]); // Clear results on error
-      setParsedRequest(null); // Clear parsed request on error
+      setSearchResults([]); 
+      setParsedRequest(null); 
     } finally {
       setIsLoadingAiParse(false);
       if (!initialLoadDone) {
@@ -105,26 +102,22 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
-      // Check again if the user is admin before initial search
-      // This handles cases where auth state might resolve after the first check
       const performInitialSearch = async () => {
         if (auth.currentUser) {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
-            // Admin already redirected or will be by the other effect, so no initial search needed here.
             return;
           }
         }
-        // If not an admin, or no user, proceed with initial search.
-        if (!initialLoadDone) { // Double check to prevent race conditions
+        if (!initialLoadDone) { 
           console.log("[HomePage] Initial load: Calling handleSearch for default accommodations.");
           await handleSearch("");
         }
       };
       performInitialSearch();
     }
-  }, [checkingAuth, initialLoadDone]); // Removed handleSearch from dependencies as it's stable
+  }, [checkingAuth, initialLoadDone]);
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -155,11 +148,11 @@ export default function HomePage() {
     if (value !== undefined && value !== null) {
       if (Array.isArray(value)) {
         if (value.length > 0) displayValue = value.join(', ');
-        else displayValue = "Not specified"; // Handle empty array for amenities
+        else displayValue = "Not specified"; 
       } else if (String(value).trim() !== "") {
         if ((label === "Start Date" || label === "End Date") && typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/) && isValidDate(parseISO(value))) {
           displayValue = format(parseISO(value), "MMMM d, yyyy");
-        } else if (typeof value === 'number' && unit) {
+        } else if ((label === "Maximum Number of Days" || label === "Minimum Number of Days") && typeof value === 'number' && unit) {
           displayValue = `${value} ${unit}${value > 1 || value === 0 ? 's' : ''}`;
         } else {
           displayValue = String(value);
@@ -213,16 +206,15 @@ export default function HomePage() {
                   )}
                   {parsedRequest && !error && (
                     <div>
-                      <ul className="space-y-0 divide-y divide-border">
+                      <ul className="space-y-0"> {/* Removed divide-y divide-border */}
                         <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
                         <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
-                        <ParameterDisplayItem label="Max Duration" value={parsedRequest.maxDurationDays} unit="night" />
-                        <ParameterDisplayItem label="Min Duration" value={parsedRequest.minDurationDays} unit="night" />
-                        <ParameterDisplayItem label="Adults" value={parsedRequest.adults} />
-                        <ParameterDisplayItem label="Children" value={parsedRequest.children} />
+                        <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maxDurationDays} unit="night" />
+                        <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minDurationDays} unit="night" />
+                        <ParameterDisplayItem label="Number of Adults" value={parsedRequest.adults} />
                         <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
-                        <ParameterDisplayItem label="Bedrooms" value={parsedRequest.bedrooms} />
-                        <ParameterDisplayItem label="Accommodation Type" value={parsedRequest.accommodationType} />
+                        <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
+                        <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.accommodationType} />
                       </ul>
                     </div>
                   )}
