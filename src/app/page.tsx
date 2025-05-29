@@ -7,14 +7,14 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { Accommodation, UserProfile } from "@/lib/types";
-import { type ParseAccommodationRequestOutput as ParsedRequest } from "@/ai/flows/parse-accommodation-request";
+import { type ParseAccommodationRequestOutput } from "@/ai/flows/parse-accommodation-request";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ChatbotInterface } from "@/components/booking/ChatbotInterface";
 import { AccommodationListings } from "@/components/booking/AccommodationListings";
 import { AccommodationDetailsPanel } from "@/components/booking/AccommodationDetailsPanel";
 import { Sheet, SheetContent, SheetOverlay, SheetPortal } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { findAccommodations } from "@/ai/flows/find-accommodations-flow";
+import { findAccommodations, type FindAccommodationsOutput } from "@/ai/flows/find-accommodations-flow";
 import { useToast } from "@/hooks/use-toast";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -29,11 +29,11 @@ export default function HomePage() {
   const [selectedAccommodation, setSelectedAccommodation] = useState<Accommodation | null>(null);
   const [searchResults, setSearchResults] = useState<Accommodation[]>([]);
   const [isLoadingAiParse, setIsLoadingAiParse] = useState(false);
-  const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
+  const [parsedRequest, setParsedRequest] = useState<ParseAccommodationRequestOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isMobile = useIsMobile();
-  const { toast } = useToast();
+  const { toast } = useToast(); // Keep toast for other potential uses, just not in handleSearch
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -45,14 +45,14 @@ export default function HomePage() {
             const userProfile = profileDocSnap.data() as UserProfile;
             if (userProfile.role === 'admin') {
               router.replace('/admin/dashboard');
-              return; 
+              return;
             }
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
         }
       }
-      setCheckingAuth(false); 
+      setCheckingAuth(false);
     });
 
     return () => unsubscribe();
@@ -62,12 +62,12 @@ export default function HomePage() {
     console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`);
     setIsLoadingAiParse(true);
     setError(null);
-    setParsedRequest(null); 
+    setParsedRequest(null);
 
     try {
-      const result = await findAccommodations({ query });
+      const result: FindAccommodationsOutput = await findAccommodations({ query });
       console.log("[HomePage] findAccommodations result:", result);
-      
+
       const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest, error: flowError } = result;
 
       setSearchResults(fetchedAccommodations);
@@ -75,65 +75,30 @@ export default function HomePage() {
       if (flowError) {
         setError(flowError);
         setParsedRequest(null); // Ensure parsedRequest is null if there's a flow error
-        toast({
-          title: "Search Error",
-          description: flowError,
-          variant: "destructive",
-        });
+        // Toast for error removed
       } else if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
         setParsedRequest(flowParsedRequest);
-        if (query && fetchedAccommodations.length > 0) {
-           toast({
-             title: "Search Processed",
-             description: `Found ${fetchedAccommodations.length} accommodations.`,
-           });
-        } else if (query && fetchedAccommodations.length === 0) {
-            toast({
-             title: "No Results",
-             description: "No accommodations found matching your criteria. Try a different search.",
-             variant: "default",
-           });
-        }
+        // Toast for success removed
       } else {
-        setParsedRequest(null); 
-        if (query && fetchedAccommodations.length === 0) {
-           toast({
-             title: "No Results",
-             description: "No accommodations found matching your criteria. Try a different search.",
-             variant: "default",
-           });
-        } else if (query && fetchedAccommodations.length > 0 && !flowParsedRequest) {
-            // This case implies a non-empty query but parsing didn't yield params,
-            // but the flow decided to return results anyway (e.g. broader search).
-            toast({
-                title: "Search Processed",
-                description: `Displaying results for your query. Some specific parameters might not have been applied.`,
-                variant: "default"
-            });
-        }
+        setParsedRequest(null);
+        // Toast for no results or partial results removed
       }
-      
+
     } catch (err) {
       console.error("Error finding accommodations on client:", err);
       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
       setError(`Sorry, I couldn't process your request. ${errorMessage}`);
-      if (query) {
-        toast({
-            title: "Search Error",
-            description: `Could not process your search query: ${errorMessage}`,
-            variant: "destructive",
-        });
-      }
-      setSearchResults([]); // Clear results on error
-      setParsedRequest(null); // Clear parsed request on error
+      // Toast for error removed
+      setSearchResults([]);
+      setParsedRequest(null);
     } finally {
       setIsLoadingAiParse(false);
-      if (!initialLoadDone) { 
+      if (!initialLoadDone) {
         setInitialLoadDone(true);
       }
     }
   };
-  
+
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
       const performInitialSearch = async () => {
@@ -141,17 +106,17 @@ export default function HomePage() {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
-            return; 
+            return;
           }
         }
-        if (!initialLoadDone) { 
+        if (!initialLoadDone) {
           console.log("[HomePage] Initial load: Calling handleSearch for default accommodations.");
-          await handleSearch(""); 
+          await handleSearch("");
         }
       };
       performInitialSearch();
     }
-  }, [checkingAuth, initialLoadDone]); 
+  }, [checkingAuth, initialLoadDone]);
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -168,7 +133,7 @@ export default function HomePage() {
   }, [isMobile, selectedAccommodation]);
 
 
-  if (checkingAuth && !initialLoadDone) { 
+  if (checkingAuth && !initialLoadDone) {
     return (
       <div className="flex flex-col min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -184,10 +149,13 @@ export default function HomePage() {
         if (value.length > 0) displayValue = value.join(', ');
         else displayValue = "Not specified";
       } else if (String(value).trim() !== "") {
-        if ((label === "Start Date" || label === "End Date") && isValidDate(parseISO(String(value)))) {
-          displayValue = format(parseISO(String(value)), "MMMM d, yyyy");
-        } else {
-          displayValue = String(value) + (unit ? ` ${unit}` : "");
+        if ((label === "Start Date" || label === "End Date") && typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/) && isValidDate(parseISO(value))) {
+          displayValue = format(parseISO(value), "MMMM d, yyyy");
+        } else if (typeof value === 'number' && unit) {
+          displayValue = `${value} ${unit}`;
+        }
+         else {
+          displayValue = String(value);
         }
       }
     }
@@ -198,9 +166,9 @@ export default function HomePage() {
       </li>
     );
   };
-  
+
   const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "")));
-  
+
   return (
     <>
       <div className="flex flex-col min-h-screen bg-background">
@@ -228,13 +196,12 @@ export default function HomePage() {
                     <ul className="space-y-1">
                       <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
                       <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
-                      <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.minimumNumberOfDays} unit="nights" />
-                      <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.maximumNumberOfDays} unit="nights" />
-                      <ParameterDisplayItem label="Number of numberOfAdults" value={parsedRequest.numberOfAdults} />
-                      {/* Children display: parsedRequest.children could be shown if needed */}
+                      <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maxDurationDays} unit="nights" />
+                      <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minDurationDays} unit="nights" />
+                      <ParameterDisplayItem label="Number of Adults" value={parsedRequest.adults} />
                       <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
                       <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
-                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.typeOfAccommodation} />
+                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.accommodationType} />
                     </ul>
                   </div>
                 )}
@@ -267,7 +234,7 @@ export default function HomePage() {
           <Sheet open={!!selectedAccommodation && isMobile} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDetails(); }}>
              <SheetPortal>
               <SheetOverlay />
-              <SheetContent side="right" className="w-[90vw] max-w-md p-0 border-l-0 shadow-2xl" aria-describedby={undefined}> 
+              <SheetContent side="right" className="w-[90vw] max-w-md p-0 border-l-0 shadow-2xl" aria-describedby={undefined}>
                    <AccommodationDetailsPanel
                       accommodation={selectedAccommodation}
                       onClose={handleCloseDetails}
