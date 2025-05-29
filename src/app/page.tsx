@@ -45,14 +45,14 @@ export default function HomePage() {
             const userProfile = profileDocSnap.data() as UserProfile;
             if (userProfile.role === 'admin') {
               router.replace('/admin/dashboard');
-              return; // Admin redirected, don't proceed with homepage logic
+              return; 
             }
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
         }
       }
-      setCheckingAuth(false);
+      setCheckingAuth(false); 
     });
 
     return () => unsubscribe();
@@ -62,46 +62,59 @@ export default function HomePage() {
     console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`);
     setIsLoadingAiParse(true);
     setError(null);
-    setParsedRequest(null); // Reset parsed request on new search
+    setParsedRequest(null); 
 
     try {
       const result = await findAccommodations({ query });
       console.log("[HomePage] findAccommodations result:", result);
       
-      const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest } = result;
+      const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest, error: flowError } = result;
 
       setSearchResults(fetchedAccommodations);
 
-      if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
-        setParsedRequest(flowParsedRequest);
-      } else {
-        setParsedRequest(null); // Ensure it's null if no meaningful params
-      }
-
-      if (query && fetchedAccommodations.length > 0 && flowParsedRequest) {
+      if (flowError) {
+        setError(flowError);
+        setParsedRequest(null); // Ensure parsedRequest is null if there's a flow error
         toast({
-          title: "Search Processed",
-          description: `Found ${fetchedAccommodations.length} accommodations.`,
+          title: "Search Error",
+          description: flowError,
+          variant: "destructive",
         });
-      } else if (query && fetchedAccommodations.length === 0 && (flowParsedRequest || !query)) {
-         toast({
-          title: "No Results",
-          description: "No accommodations found matching your criteria. Try a different search.",
-          variant: "default",
-        });
-      } else if (query && !flowParsedRequest) {
-        // This case might be handled by the error field if the flow sets it.
-        // For now, a generic message if parsing failed but flow didn't explicitly error.
-        setError("Could not fully interpret your search query. Showing broader results or checking for errors.");
-         toast({
-          title: "Search Query Issue",
-          description: "Could not fully interpret all parameters in your query. Displaying available results.",
-          variant: "default",
-        });
+      } else if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
+        setParsedRequest(flowParsedRequest);
+        if (query && fetchedAccommodations.length > 0) {
+           toast({
+             title: "Search Processed",
+             description: `Found ${fetchedAccommodations.length} accommodations.`,
+           });
+        } else if (query && fetchedAccommodations.length === 0) {
+            toast({
+             title: "No Results",
+             description: "No accommodations found matching your criteria. Try a different search.",
+             variant: "default",
+           });
+        }
+      } else {
+        setParsedRequest(null); 
+        if (query && fetchedAccommodations.length === 0) {
+           toast({
+             title: "No Results",
+             description: "No accommodations found matching your criteria. Try a different search.",
+             variant: "default",
+           });
+        } else if (query && fetchedAccommodations.length > 0 && !flowParsedRequest) {
+            // This case implies a non-empty query but parsing didn't yield params,
+            // but the flow decided to return results anyway (e.g. broader search).
+            toast({
+                title: "Search Processed",
+                description: `Displaying results for your query. Some specific parameters might not have been applied.`,
+                variant: "default"
+            });
+        }
       }
       
     } catch (err) {
-      console.error("Error finding accommodations:", err);
+      console.error("Error finding accommodations on client:", err);
       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
       setError(`Sorry, I couldn't process your request. ${errorMessage}`);
       if (query) {
@@ -111,8 +124,8 @@ export default function HomePage() {
             variant: "destructive",
         });
       }
-      setSearchResults([]);
-      setParsedRequest(null);
+      setSearchResults([]); // Clear results on error
+      setParsedRequest(null); // Clear parsed request on error
     } finally {
       setIsLoadingAiParse(false);
       if (!initialLoadDone) { 
@@ -123,28 +136,22 @@ export default function HomePage() {
   
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
-      // Check if already redirected or if it's an admin.
-      // This effect might run if user is not admin and auth check is complete.
       const performInitialSearch = async () => {
         if (auth.currentUser) {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
-            // Admin check again to ensure no race condition if router.replace hasn't completed.
             return; 
           }
         }
-        // Only call handleSearch if initialLoadDone is still false
-        // to prevent multiple calls if checkingAuth flips multiple times.
         if (!initialLoadDone) { 
           console.log("[HomePage] Initial load: Calling handleSearch for default accommodations.");
-          handleSearch(""); 
+          await handleSearch(""); 
         }
       };
       performInitialSearch();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkingAuth, initialLoadDone]); // Removed handleSearch from deps
+  }, [checkingAuth, initialLoadDone]); 
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -170,14 +177,12 @@ export default function HomePage() {
     );
   }
 
-  const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "")));
-  
   const ParameterDisplayItem = ({ label, value, unit }: { label: string; value: any; unit?: string }) => {
     let displayValue = "Not specified";
     if (value !== undefined && value !== null) {
       if (Array.isArray(value)) {
         if (value.length > 0) displayValue = value.join(', ');
-        else displayValue = "Not specified"; // Handle empty array explicitly
+        else displayValue = "Not specified";
       } else if (String(value).trim() !== "") {
         if ((label === "Start Date" || label === "End Date") && isValidDate(parseISO(String(value)))) {
           displayValue = format(parseISO(String(value)), "MMMM d, yyyy");
@@ -187,13 +192,15 @@ export default function HomePage() {
       }
     }
     return (
-      <li className="flex justify-between">
+      <li className="flex justify-between text-sm">
         <span className="font-medium text-muted-foreground">{label}:</span>
         <span>{displayValue}</span>
       </li>
     );
   };
-
+  
+  const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "")));
+  
   return (
     <>
       <div className="flex flex-col min-h-screen bg-background">
@@ -218,18 +225,16 @@ export default function HomePage() {
                 {parsedRequest && !error && (
                   <div>
                     <h3 className="font-semibold mb-2 text-lg text-primary-foreground">Interpreted Search Parameters:</h3>
-                    <ul className="space-y-1 text-sm">
+                    <ul className="space-y-1">
                       <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
                       <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
                       <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maxDurationDays} unit="nights" />
                       <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minDurationDays} unit="nights" />
                       <ParameterDisplayItem label="Number of Adults" value={parsedRequest.adults} />
-                      {/* Children display can be added if needed: 
-                          <ParameterDisplayItem label="Number of Children" value={parsedRequest.children} /> 
-                      */}
+                      {/* Children display: parsedRequest.children could be shown if needed */}
                       <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
                       <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
-                      <ParameterDisplayItem label="Type of Accommodation" value={(parsedRequest as any).accommodationType} />
+                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.accommodationType} />
                     </ul>
                   </div>
                 )}
@@ -276,4 +281,3 @@ export default function HomePage() {
     </>
   );
 }
-    
