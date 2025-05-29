@@ -18,7 +18,7 @@ const ParseAccommodationRequestInputSchema = z.object({
 });
 export type ParseAccommodationRequestInput = z.infer<typeof ParseAccommodationRequestInputSchema>;
 
-// Updated schema to match Gemini output
+// Updated schema to match Gemini output (as per user request)
 const ParseAccommodationRequestOutputSchema = z.object({
   startDate: z
     .string()
@@ -41,13 +41,13 @@ const ParseAccommodationRequestOutputSchema = z.object({
     .optional()
     .describe('The maximum duration of stay in days. Example: 4 for "4 nights".'),
   adults: z.number().int().min(1).optional().describe('The number of adults. Example: 2.'),
-  children: z.number().int().min(0).optional().describe('The number of children.'),
+  children: z.number().int().min(0).optional().describe('The number of children.'), // Kept from previous schema
   amenities: z
     .array(z.string())
     .optional()
     .describe('A list of amenities requested by the user (e.g., Pool, Spa). Capitalize the first letter of each amenity.'),
   bedrooms: z.number().int().min(1).optional().describe('The desired number of bedrooms.'),
-  accommodationType: z
+  accommodationType: z // Added as per user request to match Gemini output
     .string()
     .optional()
     .describe('The type of accommodation requested (e.g., Villa, Cabin).'),
@@ -61,7 +61,8 @@ export async function parseAccommodationRequest(
   return parseAccommodationRequestFlow(input);
 }
 
-// IMPORTANT: Do not change this prompt. User has customized it.
+// IMPORTANT: User has customized this prompt and instructed NOT TO CHANGE IT.
+// Reverting to the prompt version before my last modification.
 const prompt = ai.definePrompt({
   name: 'parseAccommodationRequestPrompt',
   model: 'googleai/gemini-1.5-flash-latest',
@@ -142,13 +143,15 @@ const parseAccommodationRequestFlow = ai.defineFlow(
           // Do not retry on Zod errors as it means the AI's output structure is wrong.
           break;
         } else {
+          // For other errors (like API key issues, or unexpected Genkit errors), log them but don't automatically retry unless specifically a 503.
           console.error(`[parseAccommodationRequestFlow] Non-retryable error or max retries reached for other errors. Error: ${errorMessage}`);
           if (!(lastError instanceof Error)) {
-            lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
+            // Ensure lastError is an Error object for consistent throwing
+             lastError = new Error(String(lastError.message || lastError.detail || String(lastError)));
           }
-          // Do not break, let it retry for other non-503 errors up to MAX_RETRIES
-           if (attempt >= MAX_RETRIES) break;
-           const delay = RETRY_DELAY_MS * (attempt + 1);
+           // Do not break, let it retry for other non-503 errors up to MAX_RETRIES
+           if (attempt >= MAX_RETRIES) break; // Break if max retries reached
+           const delay = RETRY_DELAY_MS * (attempt + 1); // Apply delay for other retries as well
            console.warn(`[parseAccommodationRequestFlow] Retrying non-503 error in ${delay / 1000}s...`);
            await new Promise(resolve => setTimeout(resolve, delay));
         }
@@ -163,3 +166,4 @@ const parseAccommodationRequestFlow = ai.defineFlow(
     throw lastError; 
   }
 );
+

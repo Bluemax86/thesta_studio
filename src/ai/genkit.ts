@@ -1,12 +1,7 @@
 
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
-// import { firebase } from "@genkit-ai/firebase"; // Temporarily removed due to export issue
-
-// Ensure Firebase app is initialized here if Genkit needs it directly,
-// though flows typically import from @/lib/firebase.
-// If you need Genkit to be aware of Firebase for auth context or other plugin features,
-// you might initialize it here. For now, our flows import db/auth directly.
+// Flows are registered when their files are imported, e.g., in dev.ts or API routes.
 
 const apiKey = process.env.GOOGLE_API_KEY;
 
@@ -23,8 +18,12 @@ if (!apiKey) {
 export const ai = genkit({
   plugins: [
     googleAI({ apiKey: apiKey }), // Explicitly pass the API key
-    // firebase() // Temporarily removed
   ],
   // model: 'googleai/gemini-pro', // Model can be specified per-prompt or globally
 });
 
+// The configureGenkit call and its default export have been removed
+// as it was causing a "configureGenkit is not a function" error.
+// The primary 'ai' instance above is self-contained with its plugin configuration.
+// Global settings like logLevel, if needed by Genkit CLI, might be configured
+// differently or in a genkit.config.ts file if required by specific Genkit tooling.
