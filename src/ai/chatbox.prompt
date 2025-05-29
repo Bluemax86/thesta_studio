@@ -9,7 +9,8 @@ and how many bedrooms requested.
 Not all the information may be provided, so extract only the information entered in the prompt. Here is the prompt:
 
 // Sample prompts to test with {{request}}
-//"Show me all accommodations for 2 people for the month of June for a 4 nights, that has a pool"
+Show me all accommodations for 2 people for the month of June for a 4 nights, that has a pool
+Show me all accommodations with 3 bedrrooms for the month of June for a 4 nights, that has a spa
 
 // Origianl prompt created by Studio
 `You are an AI assistant designed to parse accommodation requests from natural language.
@@ -44,7 +45,7 @@ prompt: `You are an expert reservation agent. Your task is to extract informatio
       - 'numberOfAdults': The number of adults.
       - 'typeOfAccommodation': The type of accommodation (e.g., "hotel", "apartment", "villa").
       - 'amenities': A list of amenities (e.g., "pool", "spa", "wifi").
-      - 'bedroomsRequested': The number of bedrooms requested.
+      - 'bedrooms': The number of bedrooms requested.
       
       If a piece of information is not provided in the prompt, omit it from the output.
       
@@ -72,7 +73,7 @@ prompt: `You are an expert reservation agent. Your task is to extract informatio
         "numberOfAdults": 6,
         "typeOfAccommodation": "villa",
         "amenities": ["private beach access"],
-        "bedroomsRequested": 3
+        "bedrooms": 3
       }
       
       Prompt: "Looking for a hotel for 1 person next weekend"

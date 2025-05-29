@@ -15,10 +15,10 @@ import { AccommodationDetailsPanel } from "@/components/booking/AccommodationDet
 import { Sheet, SheetContent, SheetOverlay, SheetPortal } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { findAccommodations, type FindAccommodationsOutput } from "@/ai/flows/find-accommodations-flow";
-import { useToast } from "@/hooks/use-toast";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { format, parseISO, isValid as isValidDate } from 'date-fns';
 
 export default function HomePage() {
@@ -31,28 +31,30 @@ export default function HomePage() {
   const [isLoadingAiParse, setIsLoadingAiParse] = useState(false);
   const [parsedRequest, setParsedRequest] = useState<ParseAccommodationRequestOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isParamsExpanded, setIsParamsExpanded] = useState(true);
+
 
   const isMobile = useIsMobile();
-  const { toast } = useToast(); // Keep toast for other potential uses, just not in handleSearch
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
+      if (user && auth.currentUser) { // Ensure auth.currentUser is also checked
         try {
-          const profileDocRef = doc(db, 'profiles', user.uid);
+          const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists()) {
             const userProfile = profileDocSnap.data() as UserProfile;
             if (userProfile.role === 'admin') {
               router.replace('/admin/dashboard');
-              return;
+              return; // Important to return to prevent further state updates on this page
             }
           }
         } catch (profileError) {
           console.error("Error fetching user profile for admin redirect:", profileError);
+          // Allow non-admin users to proceed to homepage
         }
       }
-      setCheckingAuth(false);
+      setCheckingAuth(false); // Auth check complete, allow page to render or initial search to run
     });
 
     return () => unsubscribe();
@@ -62,7 +64,7 @@ export default function HomePage() {
     console.log(`[HomePage] Attempting to call findAccommodations with query: "${query}"`);
     setIsLoadingAiParse(true);
     setError(null);
-    setParsedRequest(null);
+    setParsedRequest(null); // Reset parsed request before new search
 
     try {
       const result: FindAccommodationsOutput = await findAccommodations({ query });
@@ -74,23 +76,25 @@ export default function HomePage() {
 
       if (flowError) {
         setError(flowError);
-        setParsedRequest(null); // Ensure parsedRequest is null if there's a flow error
-        // Toast for error removed
+        setParsedRequest(null);
       } else if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
         setParsedRequest(flowParsedRequest);
-        // Toast for success removed
       } else {
-        setParsedRequest(null);
-        // Toast for no results or partial results removed
+        // If query was empty and no specific params were parsed, don't set parsedRequest to an empty object.
+        // Only set it if the AI genuinely parsed something or if there's an error to display.
+        if (query.trim() !== "") {
+            setParsedRequest(flowParsedRequest || null); // Keep null if AI returns nothing meaningful
+        } else {
+            setParsedRequest(null); // Explicitly null for initial empty query
+        }
       }
 
     } catch (err) {
       console.error("Error finding accommodations on client:", err);
       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
       setError(`Sorry, I couldn't process your request. ${errorMessage}`);
-      // Toast for error removed
-      setSearchResults([]);
-      setParsedRequest(null);
+      setSearchResults([]); // Clear results on error
+      setParsedRequest(null); // Clear parsed request on error
     } finally {
       setIsLoadingAiParse(false);
       if (!initialLoadDone) {
@@ -101,22 +105,26 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!checkingAuth && !initialLoadDone) {
+      // Check again if the user is admin before initial search
+      // This handles cases where auth state might resolve after the first check
       const performInitialSearch = async () => {
         if (auth.currentUser) {
           const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
           const profileDocSnap = await getDoc(profileDocRef);
           if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
+            // Admin already redirected or will be by the other effect, so no initial search needed here.
             return;
           }
         }
-        if (!initialLoadDone) {
+        // If not an admin, or no user, proceed with initial search.
+        if (!initialLoadDone) { // Double check to prevent race conditions
           console.log("[HomePage] Initial load: Calling handleSearch for default accommodations.");
           await handleSearch("");
         }
       };
       performInitialSearch();
     }
-  }, [checkingAuth, initialLoadDone]);
+  }, [checkingAuth, initialLoadDone]); // Removed handleSearch from dependencies as it's stable
 
   const handleSelectAccommodation = (accommodation: Accommodation) => {
     setSelectedAccommodation(accommodation);
@@ -147,22 +155,21 @@ export default function HomePage() {
     if (value !== undefined && value !== null) {
       if (Array.isArray(value)) {
         if (value.length > 0) displayValue = value.join(', ');
-        else displayValue = "Not specified";
+        else displayValue = "Not specified"; // Handle empty array for amenities
       } else if (String(value).trim() !== "") {
         if ((label === "Start Date" || label === "End Date") && typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/) && isValidDate(parseISO(value))) {
           displayValue = format(parseISO(value), "MMMM d, yyyy");
         } else if (typeof value === 'number' && unit) {
-          displayValue = `${value} ${unit}`;
-        }
-         else {
+          displayValue = `${value} ${unit}${value > 1 || value === 0 ? 's' : ''}`;
+        } else {
           displayValue = String(value);
         }
       }
     }
     return (
-      <li className="flex justify-between text-sm">
+      <li className="flex justify-between text-sm py-1">
         <span className="font-medium text-muted-foreground">{label}:</span>
-        <span>{displayValue}</span>
+        <span className="text-right">{displayValue}</span>
       </li>
     );
   };
@@ -182,30 +189,45 @@ export default function HomePage() {
         <main className="flex-grow container mx-auto px-4 py-8">
           {shouldShowInterpretedParamsCard && (
             <Card className="mb-6 shadow-md">
-              <CardContent className="p-4">
-                {error && (
-                   <Alert variant="destructive">
-                     <AlertCircle className="h-4 w-4" />
-                     <AlertTitle>Search Error</AlertTitle>
-                     <AlertDescription>{error}</AlertDescription>
-                   </Alert>
-                )}
-                {parsedRequest && !error && (
-                  <div>
-                    <h3 className="font-semibold mb-2 text-lg text-primary-foreground">Interpreted Search Parameters:</h3>
-                    <ul className="space-y-1">
-                      <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
-                      <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
-                      <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maximumNumberOfDays} unit="nights" />
-                      <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minimumNumberOfDays} unit="nights" />
-                      <ParameterDisplayItem label="Number of Adults" value={parsedRequest.  numberOfAdults} />
-                      <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
-                      <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
-                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.typeOfAccommodation} />
-                    </ul>
-                  </div>
-                )}
-              </CardContent>
+              <CardHeader className="flex flex-row items-center justify-between py-3">
+                <CardTitle className="text-lg">
+                  {error ? "Search Error" : "Interpreted Search Parameters:"}
+                </CardTitle>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsParamsExpanded(!isParamsExpanded)}
+                  aria-label={isParamsExpanded ? "Collapse parameters" : "Expand parameters"}
+                >
+                  {isParamsExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                </Button>
+              </CardHeader>
+              {isParamsExpanded && (
+                <CardContent className="p-4 pt-0">
+                  {error && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>Search Error</AlertTitle>
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+                  {parsedRequest && !error && (
+                    <div>
+                      <ul className="space-y-0 divide-y divide-border">
+                        <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
+                        <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
+                        <ParameterDisplayItem label="Max Duration" value={parsedRequest.maxDurationDays} unit="night" />
+                        <ParameterDisplayItem label="Min Duration" value={parsedRequest.minDurationDays} unit="night" />
+                        <ParameterDisplayItem label="Adults" value={parsedRequest.adults} />
+                        <ParameterDisplayItem label="Children" value={parsedRequest.children} />
+                        <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
+                        <ParameterDisplayItem label="Bedrooms" value={parsedRequest.bedrooms} />
+                        <ParameterDisplayItem label="Accommodation Type" value={parsedRequest.accommodationType} />
+                      </ul>
+                    </div>
+                  )}
+                </CardContent>
+              )}
             </Card>
           )}
 

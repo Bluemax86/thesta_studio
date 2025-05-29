@@ -98,7 +98,7 @@ const parseAccommodationRequestFlow = ai.defineFlow(
       - 'numberOfAdults': The number of adults.
       - 'typeOfAccommodation': The type of accommodation (e.g., "hotel", "apartment", "villa").
       - 'amenities': A list of amenities (e.g., "pool", "spa", "wifi").
-      - 'bedroomsRequested': The number of bedrooms requested.
+      - 'bedrooms': The number of bedrooms requested.
       
       If a piece of information is not provided in the prompt, omit it from the output.
       
@@ -126,7 +126,7 @@ const parseAccommodationRequestFlow = ai.defineFlow(
         "numberOfAdults": 6,
         "typeOfAccommodation": "villa",
         "amenities": ["private beach access"],
-        "bedroomsRequested": 3
+        "bedrooms": 3
       }
       
       Prompt: "Looking for a hotel for 1 person next weekend"
