@@ -37,7 +37,7 @@ export async function parseAccommodationRequest(
   input: ParseAccommodationRequestInput
 ): Promise<ParseAccommodationRequestOutput> {
   console.log(`[parseAccommodationRequest WRAPPER] Calling flow with input: ${JSON.stringify(input)}`);
-  return parseAccommodationRequestFlow();
+  return parseAccommodationRequestFlow(input);
 }
 
 // IMPORTANT: User has customized this prompt and instructed NOT TO CHANGE IT.
@@ -81,10 +81,11 @@ const prompt = ai.definePrompt({
 const parseAccommodationRequestFlow = ai.defineFlow(
   {
     name: 'parseAccommodationRequestFlow',
-    inputSchema: z.string(), // ParseAccommodationRequestInputSchema,
+    inputSchema: ParseAccommodationRequestInputSchema,
     outputSchema: ParseAccommodationRequestOutputSchema,
   },
   async (input) => {
+    console.log('[Input prompt', input.request);
     const parsedData = await ai.generate({
       model: 'googleai/gemini-1.5-flash-latest',
       prompt: `You are an expert reservation agent. Your task is to extract information from a natural language prompt to enable an accommodation reservation search.
@@ -137,7 +138,7 @@ const parseAccommodationRequestFlow = ai.defineFlow(
         "typeOfAccommodation": "hotel"
       }
       
-      Prompt: "${prompt}"
+      Prompt: "${input.request}"
       JSON:
       `,
       output: {
@@ -159,4 +160,3 @@ const parseAccommodationRequestFlow = ai.defineFlow(
   }
   
 );
-

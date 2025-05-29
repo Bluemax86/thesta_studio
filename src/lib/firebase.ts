@@ -1,9 +1,9 @@
 
 // src/lib/firebase.ts
-import { initializeApp, getApps, getApp, type FirebaseOptions } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
-import { getStorage } from 'firebase/storage';
+import { initializeApp, getApps, getApp, type FirebaseOptions, type FirebaseApp } from 'firebase/app';
+import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getAuth, type Auth } from 'firebase/auth';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import { getAnalytics, isSupported, type Analytics } from "firebase/analytics";
 
 const firebaseConfigValues = {
@@ -30,7 +30,11 @@ console.log("--- End Firebase Config Values ---");
 
 const firebaseConfig: FirebaseOptions = firebaseConfigValues;
 
-let app;
+let app: FirebaseApp;
+let db: Firestore | undefined;
+let auth: Auth | undefined;
+let storage: FirebaseStorage | undefined;
+let analytics: Analytics | undefined;
 
 try {
   if (!getApps().length) {
@@ -59,23 +63,24 @@ try {
         appId: firebaseConfig.appId ? 'Exists' : 'MISSING',
         measurementId: firebaseConfig.measurementId ? 'Exists' : 'MISSING/Not Provided'
     });
-    // Rethrow or handle as appropriate for your app if initialization fails catastrophically
-    // For now, we'll let it proceed so other service initializations might log errors too.
+    // Ensure app is defined even if initialization fails, to prevent downstream errors from 'app' not being defined
+    // Though if initialization fails, other services will also likely fail to initialize.
+    if (!app!) { // Using non-null assertion as a fallback if app isn't assigned
+        app = {} as FirebaseApp; // Fallback to an empty object typed as FirebaseApp
+        console.warn("[FirebaseLib] Firebase app was not initialized due to error, using a fallback empty app object.");
+    }
 }
 
 
 console.log("[FirebaseLib] Attempting to initialize Firestore...");
-let db;
 try {
   db = getFirestore(app);
   console.log("[FirebaseLib] Firestore initialized.");
 } catch (e) {
   console.error("[FirebaseLib] Error initializing Firestore:", e);
-  // The 403 error for GetDatabase would likely be caught here if it's an exception during getFirestore()
 }
 
 console.log("[FirebaseLib] Attempting to initialize Auth...");
-let auth;
 try {
   auth = getAuth(app);
   console.log("[FirebaseLib] Auth initialized.");
@@ -84,7 +89,6 @@ try {
 }
 
 console.log("[FirebaseLib] Attempting to initialize Storage...");
-let storage;
 try {
   storage = getStorage(app);
   console.log("[FirebaseLib] Storage initialized.");
@@ -92,7 +96,6 @@ try {
   console.error("[FirebaseLib] Error initializing Storage:", e);
 }
 
-let analytics: Analytics | undefined;
 if (typeof window !== 'undefined') {
   console.log("[FirebaseLib] Checking Analytics support...");
   isSupported().then((supported) => {

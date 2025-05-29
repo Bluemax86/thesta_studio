@@ -196,12 +196,12 @@ export default function HomePage() {
                     <ul className="space-y-1">
                       <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
                       <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
-                      <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maxDurationDays} unit="nights" />
-                      <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minDurationDays} unit="nights" />
-                      <ParameterDisplayItem label="Number of Adults" value={parsedRequest.adults} />
+                      <ParameterDisplayItem label="Maximum Number of Days" value={parsedRequest.maximumNumberOfDays} unit="nights" />
+                      <ParameterDisplayItem label="Minimum Number of Days" value={parsedRequest.minimumNumberOfDays} unit="nights" />
+                      <ParameterDisplayItem label="Number of Adults" value={parsedRequest.  numberOfAdults} />
                       <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
                       <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
-                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.accommodationType} />
+                      <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.typeOfAccommodation} />
                     </ul>
                   </div>
                 )}
