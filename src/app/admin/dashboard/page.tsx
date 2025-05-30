@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Accommodation, AccommodationType, Resort } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, MoreVertical, Trash2, Edit, Loader2, ShieldAlert } from 'lucide-react';
+import { PlusCircle, MoreVertical, Trash2, Edit, Loader2, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader as ShadTableHeader, TableRow } from '@/components/ui/table';
@@ -34,8 +34,8 @@ export default function AdminDashboardPage() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [resortDetails, setResortDetails] = useState<Resort | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
-  const [isLoading, setIsLoading] = useState(true); 
-  const [isDataLoading, setIsDataLoading] = useState(false); 
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDataLoading, setIsDataLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
@@ -55,7 +55,7 @@ export default function AdminDashboardPage() {
         setCurrentUser(null);
         setUserProfile(null);
         setResortDetails(null);
-        setIsLoading(false); 
+        setIsLoading(false);
         router.push('/');
       }
     });
@@ -75,13 +75,11 @@ export default function AdminDashboardPage() {
     }
     
     console.log(`[AdminDashboard] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile and initial data listener setup.`);
-    // Don't set isLoading to true here if it's already false and profile is being re-fetched.
-    // Let the initial auth effect handle the very first isLoading=true.
-    
+        
     let unsubscribeAccommodations: Unsubscribe | undefined;
 
     const fetchProfileAndData = async () => {
-      if (!isLoading) setIsLoading(true); // Set loading true for this combined fetch operation
+      if (!isLoading) setIsLoading(true); 
 
       try {
         console.log(`[AdminDashboard] Profile effect: Fetching profile for UID: ${currentUser.uid}`);
@@ -96,7 +94,6 @@ export default function AdminDashboardPage() {
           if (profileData.role === 'admin') {
             setError(null);
             
-            // Fetch Resort Details
             console.log(`[AdminDashboard] Fetching resort details for admin UID: ${currentUser.uid}`);
             const resortDocRef = doc(db, 'resorts', currentUser.uid);
             const resortDocSnap = await getDoc(resortDocRef);
@@ -108,7 +105,6 @@ export default function AdminDashboardPage() {
               console.log(`[AdminDashboard] No resort details found for this admin.`);
             }
 
-            // Setup accommodations listener
             setIsDataLoading(true); 
             console.log(`[AdminDashboard] Profile effect: User is admin. Setting up accommodations listener for adminUid: ${currentUser.uid}`);
             
@@ -183,6 +179,7 @@ export default function AdminDashboardPage() {
         unsubscribeAccommodations();
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, router, toast]); 
 
 
@@ -192,8 +189,6 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
-    // No need to manually re-fetch, onSnapshot handles it.
-    // toast({ title: "Accommodation Added", description: "The new listing will appear shortly." });
   };
 
   const openDeleteDialog = (accommodation: Accommodation) => {
@@ -207,10 +202,6 @@ export default function AdminDashboardPage() {
         toast({ title: "Unauthorized", description: "You can only delete accommodations you own.", variant: "destructive" });
         return;
     }
-
-    // isDataLoading is managed by onSnapshot now, direct setting here might be redundant
-    // or could be set specifically for the delete operation if it feels slow.
-    // For simplicity, relying on onSnapshot's data update.
 
     try {
       const availabilityQuery = query(
@@ -274,8 +265,6 @@ export default function AdminDashboardPage() {
   }
 
   if (!userProfile || userProfile.role !== 'admin') {
-    // This check might be redundant if isLoading correctly handles the unauthenticated/non-admin states already by redirecting.
-    // However, it's a good safeguard.
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
@@ -300,11 +289,23 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
+        <div className="mb-6 relative h-64 md:h-80 rounded-lg overflow-hidden shadow-lg">
+          <Image
+            src="https://placehold.co/1200x400.png"
+            alt="Resort banner placeholder"
+            fill
+            style={{ objectFit: 'cover' }}
+            data-ai-hint="resort landscape aerial"
+            priority
+          />
+          <div className="absolute inset-0 bg-black/30" /> 
+        </div>
+
         {resortDetails && (
-          <Card className="mb-6 shadow-md overflow-hidden">
+          <Card className="mb-6 shadow-md overflow-hidden -mt-16 md:-mt-20 relative z-10 mx-auto max-w-3xl">
             <CardContent className="p-4 flex items-center gap-4">
               {resortDetails.logoUrl && (
-                <div className="relative w-20 h-20 rounded-md overflow-hidden flex-shrink-0 bg-muted">
+                <div className="relative w-20 h-20 rounded-md overflow-hidden flex-shrink-0 bg-muted/50 border border-border shadow-sm">
                   <Image
                     src={resortDetails.logoUrl}
                     alt={`${resortDetails.name} logo`}
@@ -324,7 +325,7 @@ export default function AdminDashboardPage() {
           </Card>
         )}
 
-        <Card className="shadow-lg">
+        <Card className="shadow-lg mt-6">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-2xl">Accommodations Dashboard</CardTitle>
@@ -335,7 +336,7 @@ export default function AdminDashboardPage() {
             </Button>
           </CardHeader>
           <CardContent>
-            {isDataLoading && accommodations.length === 0 && ( // Show only if no data yet and loading
+            {isDataLoading && accommodations.length === 0 && ( 
                  <div className="flex items-center justify-center py-8">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
@@ -350,7 +351,7 @@ export default function AdminDashboardPage() {
             {!isDataLoading && accommodations.length === 0 && !error && (
               <p className="text-muted-foreground text-center py-8">No accommodations found for your account. Click "Add New Accommodation" to get started.</p>
             )}
-            {accommodations.length > 0 && ( // Only render table if accommodations exist
+            {accommodations.length > 0 && ( 
               <div className="overflow-x-auto">
                 <Table>
                   <ShadTableHeader>
