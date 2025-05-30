@@ -131,7 +131,7 @@ export default function ResortSettingsPage() {
         <div className="mb-6">
           <Link href="/admin/dashboard" legacyBehavior>
             <a className="inline-flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="bg-card">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Back to Dashboard
               </Button>
