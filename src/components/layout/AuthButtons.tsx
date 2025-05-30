@@ -10,14 +10,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { LogIn, UserPlus, User, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { LogIn, UserPlus, User, LogOut, Settings, ShieldCheck, Building } from "lucide-react"; // Added Building icon
 import { LoginForm } from "@/components/auth/LoginForm";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
-import type { UserProfile } from "@/lib/types"; // Using correct import for UserProfile
+import type { UserProfile } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import {
@@ -39,7 +39,6 @@ export function AuthButtons() {
   const { toast } = useToast();
   const router = useRouter();
 
-  // State for dialogs
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [signupDialogOpen, setSignupDialogOpen] = useState(false);
 
@@ -54,15 +53,13 @@ export function AuthButtons() {
           if (profileDocSnap.exists()) {
             setUserProfile(profileDocSnap.data() as UserProfile);
           } else {
-            // This case should ideally not happen if profile is created on signup
-            // but good to handle.
             setUserProfile(null);
             console.warn("User profile not found in Firestore for UID:", user.uid);
           }
         } catch (error) {
           console.error("Error fetching user profile:", error);
           setUserProfile(null);
-          toast({ title: "Error", description: "Could not fetch user profile.", variant: "destructive" });
+          // toast({ title: "Error", description: "Could not fetch user profile.", variant: "destructive" });
         }
       } else {
         setCurrentUser(null);
@@ -80,7 +77,7 @@ export function AuthButtons() {
         title: "Logged Out",
         description: "You have been successfully logged out.",
       });
-      router.push('/'); // Redirect to home page after logout
+      router.push('/'); 
     } catch (error) {
       console.error("Logout error:", error);
       toast({
@@ -116,8 +113,6 @@ export function AuthButtons() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="relative h-10 w-10 rounded-full">
             <Avatar className="h-9 w-9">
-              {/* Add AvatarImage if you store profile picture URLs */}
-              {/* <AvatarImage src={userProfile.photoURL || undefined} alt={userProfile.fullName || "User"} /> */}
               <AvatarFallback>{getInitials(userProfile.fullName)}</AvatarFallback>
             </Avatar>
           </Button>
@@ -133,21 +128,29 @@ export function AuthButtons() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {userProfile.role === 'admin' && (
-             <DropdownMenuItem asChild>
-               <Link href="/admin/dashboard" className="flex items-center cursor-pointer">
-                 <ShieldCheck className="mr-2 h-4 w-4" />
-                 Admin Dashboard
-               </Link>
-             </DropdownMenuItem>
+            <>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/dashboard" className="flex items-center cursor-pointer">
+                  <ShieldCheck className="mr-2 h-4 w-4" />
+                  Admin Dashboard
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/resort-settings" className="flex items-center cursor-pointer">
+                  <Building className="mr-2 h-4 w-4" />
+                  Resort Settings
+                </Link>
+              </DropdownMenuItem>
+            </>
           )}
           <DropdownMenuItem asChild>
-            <Link href="/profile" className="flex items-center cursor-pointer"> {/* Assuming a /profile page */}
+            <Link href="/profile" className="flex items-center cursor-pointer">
               <User className="mr-2 h-4 w-4" />
               My Profile
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-             <Link href="/settings" className="flex items-center cursor-pointer"> {/* Assuming a /settings page */}
+             <Link href="/settings" className="flex items-center cursor-pointer">
                <Settings className="mr-2 h-4 w-4" />
                Settings
              </Link>
@@ -194,7 +197,6 @@ export function AuthButtons() {
               Create an account to start booking your eco-friendly stay.
             </DialogDescription>
           </DialogHeader>
-          {/* Assuming SignupForm can also call a success handler to close dialog */}
           <SignupForm /> 
         </DialogContent>
       </Dialog>

@@ -3,24 +3,36 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Match any files in the 'accommodations_images' folder
+    // ACCOMMODATION IMAGES
+    // Allow public read access to images in the accommodations_images path
     match /accommodations_images/{allPaths=**} {
-      // Allow public read access to anyone
       allow read: if true;
-
-      // Allow write access (create, update, delete) only to authenticated users
-      // who claim to be an admin via a custom claim.
-      // For simplicity in this context, we'll allow any authenticated user to write to this path.
-      // In a production app, you'd want to restrict this to admins, potentially using custom claims.
-      // allow write: if request.auth != null && request.auth.token.admin == true;
-      
-      // Simplified rule for now: allow write if user is authenticated
-      allow write: if request.auth != null;
+    }
+    // Allow authenticated users (admins, based on custom claims) to write to accommodations_images
+    // Further restrict by ownerId if images are stored under owner-specific paths.
+    // Example: /accommodations_images/{ownerId}/{accommodationId}/{fileName}
+    match /accommodations_images/{ownerId}/{imagePath=**} {
+      allow write: if request.auth != null && request.auth.uid == ownerId;
+      // Consider adding && request.auth.token.role == 'admin' if only admins should upload
+      // even to their own folders. For now, owner UID match is the primary check here.
     }
 
-    // Default deny all other paths
-    match /{allPaths=**} {
-      allow read, write: if false;
+    // RESORT LOGOS
+    // Allow public read access to resort logos.
+    match /resort_logos/{allPaths=**} {
+      allow read: if true;
     }
+    // Allow admin owners to write (upload/update/delete) their own resort logo.
+    // Assumes logo is stored at resort_logos/{ownerId}/{fileName}
+    match /resort_logos/{ownerId}/{fileName} {
+      allow write: if request.auth != null && request.auth.token.role == 'admin'
+                   && request.auth.uid == ownerId;
+    }
+
+    // USER PROFILE PICTURES (Example for future use)
+    // match /user_profile_pictures/{userId}/{allPaths=**} {
+    //   allow read: if true; // Or restrict to only the user themselves
+    //   allow write: if request.auth != null && request.auth.uid == userId;
+    // }
   }
 }
