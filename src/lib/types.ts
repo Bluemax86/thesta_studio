@@ -33,7 +33,7 @@ export interface AvailabilityData {
   year: number;
   month: number; // 1-12
   days: {
-    [day: string]: string;
+    [day: string]: string; // e.g., "01": "unavailable", "15": "maintenance"
   };
 }
 
@@ -41,7 +41,7 @@ export type PriceAdjustmentType = "fixed" | "percentage";
 
 export interface PriceAdjustment {
   type: PriceAdjustmentType;
-  value: number;
+  value: number; // Positive for increase, negative for decrease
 }
 
 export interface PriceOverrideData {
@@ -50,7 +50,7 @@ export interface PriceOverrideData {
   year: number;
   month: number; // 1-12
   priceAdjustments: {
-    [day: string]: PriceAdjustment;
+    [day: string]: PriceAdjustment; // e.g., "01": { type: "fixed", value: 20 }
   };
 }
 
@@ -70,6 +70,9 @@ export interface Resort {
   constructionDate?: string;
   logoUrl?: string;
   tagline?: string;
+  bannerImageUrl?: string; // Added for the resort banner
   createdAt: Timestamp;
   updatedAt?: Timestamp;
 }
+
+    

@@ -95,7 +95,7 @@ export default function AdminDashboardPage() {
             setError(null);
             
             console.log(`[AdminDashboard] Fetching resort details for admin UID: ${currentUser.uid}`);
-            const resortDocRef = doc(db, 'resorts', currentUser.uid);
+            const resortDocRef = doc(db, 'resorts', currentUser.uid); // Use admin's UID as resort doc ID
             const resortDocSnap = await getDoc(resortDocRef);
             if (resortDocSnap.exists()) {
               setResortDetails(resortDocSnap.data() as Resort);
@@ -103,6 +103,8 @@ export default function AdminDashboardPage() {
             } else {
               setResortDetails(null);
               console.log(`[AdminDashboard] No resort details found for this admin.`);
+              // Optionally, prompt admin to set up resort details if missing
+              // toast({ title: "Resort Details Missing", description: "Please set up your resort details in Resort Settings.", duration: 5000 });
             }
 
             setIsDataLoading(true); 
@@ -179,7 +181,6 @@ export default function AdminDashboardPage() {
         unsubscribeAccommodations();
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, router, toast]); 
 
 
@@ -189,6 +190,7 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
+    // Accommodations list will auto-update due to onSnapshot
   };
 
   const openDeleteDialog = (accommodation: Accommodation) => {
@@ -289,23 +291,21 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="mb-6 relative h-64 md:h-80 rounded-lg overflow-hidden shadow-lg">
+        <div className="mb-8 relative h-64 md:h-80 rounded-lg overflow-hidden shadow-lg group">
           <Image
-            src="https://placehold.co/1200x400.png"
-            alt="Resort banner placeholder"
+            src={resortDetails?.bannerImageUrl || "https://placehold.co/1200x400.png"}
+            alt={resortDetails?.name || "Resort banner placeholder"}
             fill
             style={{ objectFit: 'cover' }}
             data-ai-hint="resort landscape aerial"
             priority
+            unoptimized={resortDetails?.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
           />
-          <div className="absolute inset-0 bg-black/30" /> 
-        </div>
-
-        {resortDetails && (
-          <Card className="mb-6 shadow-md overflow-hidden -mt-16 md:-mt-20 relative z-10 mx-auto max-w-3xl">
-            <CardContent className="p-4 flex items-center gap-4">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" /> 
+          {resortDetails && (
+            <div className="absolute bottom-0 left-0 right-0 p-4 md:p-6 text-white flex items-end gap-4">
               {resortDetails.logoUrl && (
-                <div className="relative w-20 h-20 rounded-md overflow-hidden flex-shrink-0 bg-muted/50 border border-border shadow-sm">
+                <div className="relative w-16 h-16 md:w-24 md:h-24 rounded-md overflow-hidden flex-shrink-0 bg-white/20 border-2 border-white/50 shadow-lg backdrop-blur-sm">
                   <Image
                     src={resortDetails.logoUrl}
                     alt={`${resortDetails.name} logo`}
@@ -316,16 +316,17 @@ export default function AdminDashboardPage() {
                 </div>
               )}
               <div className="flex-grow">
-                <h2 className="text-xl font-semibold text-primary-foreground">{resortDetails.name}</h2>
+                <h1 className="text-2xl md:text-4xl font-bold drop-shadow-md">{resortDetails.name}</h1>
                 {resortDetails.tagline && (
-                  <p className="text-sm text-muted-foreground">{resortDetails.tagline}</p>
+                  <p className="text-sm md:text-base text-gray-200 drop-shadow-sm">{resortDetails.tagline}</p>
                 )}
               </div>
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          )}
+        </div>
 
-        <Card className="shadow-lg mt-6">
+
+        <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-2xl">Accommodations Dashboard</CardTitle>
@@ -436,3 +437,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
