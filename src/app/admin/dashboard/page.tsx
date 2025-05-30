@@ -298,19 +298,19 @@ export default function AdminDashboardPage() {
           style={{ objectFit: 'cover' }}
           data-ai-hint="resort landscape aerial"
           priority
-          unoptimized={resortDetails?.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
+          unoptimized={!!resortDetails?.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" /> 
         {resortDetails && (
           <div className="absolute bottom-0 left-0 right-0 p-4 md:p-6 text-white flex items-end gap-4 container mx-auto"> {/* Container for content within banner */}
             {resortDetails.logoUrl && (
-              <div className="relative w-16 h-16 md:w-24 md:h-24 rounded-md overflow-hidden flex-shrink-0 bg-white/20 border-2 border-white/50 shadow-lg backdrop-blur-sm">
+              <div className="relative w-16 h-16 md:w-24 md:h-24 rounded-md overflow-hidden flex-shrink-0 bg-white border-2 border-white/50 shadow-lg">
                 <Image
                   src={resortDetails.logoUrl}
                   alt={`${resortDetails.name} logo`}
                   fill
                   style={{ objectFit: 'contain' }}
-                  unoptimized={resortDetails.logoUrl.includes('firebasestorage.googleapis.com')}
+                  unoptimized={!!resortDetails.logoUrl.includes('firebasestorage.googleapis.com')}
                 />
               </div>
             )}
