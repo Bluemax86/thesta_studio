@@ -103,8 +103,6 @@ export default function AdminDashboardPage() {
             } else {
               setResortDetails(null);
               console.log(`[AdminDashboard] No resort details found for this admin.`);
-              // Optionally, prompt admin to set up resort details if missing
-              // toast({ title: "Resort Details Missing", description: "Please set up your resort details in Resort Settings.", duration: 5000 });
             }
 
             setIsDataLoading(true); 
@@ -131,7 +129,7 @@ export default function AdminDashboardPage() {
                   rating: data.rating,
                   reviewsCount: data.reviewsCount,
                   maxGuests: data.maxGuests,
-                  title: data.title,
+                  title: data.title, // Keep for now if type has it, ensure it's handled
                   description: data.description,
                   thumbnailImage: data.thumbnailImage || 'https://placehold.co/80x60.png?text=No+Image&data-ai-hint=thumbnail',
                   images: data.images && data.images.length > 0 ? data.images : ['https://placehold.co/600x400.png?text=No+Image&data-ai-hint=placeholder view'],
@@ -290,42 +288,44 @@ export default function AdminDashboardPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
-      <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="mb-8 relative h-64 md:h-80 rounded-lg overflow-hidden shadow-lg group">
-          <Image
-            src={resortDetails?.bannerImageUrl || "https://placehold.co/1200x400.png"}
-            alt={resortDetails?.name || "Resort banner placeholder"}
-            fill
-            style={{ objectFit: 'cover' }}
-            data-ai-hint="resort landscape aerial"
-            priority
-            unoptimized={resortDetails?.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" /> 
-          {resortDetails && (
-            <div className="absolute bottom-0 left-0 right-0 p-4 md:p-6 text-white flex items-end gap-4">
-              {resortDetails.logoUrl && (
-                <div className="relative w-16 h-16 md:w-24 md:h-24 rounded-md overflow-hidden flex-shrink-0 bg-white/20 border-2 border-white/50 shadow-lg backdrop-blur-sm">
-                  <Image
-                    src={resortDetails.logoUrl}
-                    alt={`${resortDetails.name} logo`}
-                    fill
-                    style={{ objectFit: 'contain' }}
-                    unoptimized={resortDetails.logoUrl.includes('firebasestorage.googleapis.com')}
-                  />
-                </div>
-              )}
-              <div className="flex-grow">
-                <h1 className="text-2xl md:text-4xl font-bold drop-shadow-md">{resortDetails.name}</h1>
-                {resortDetails.tagline && (
-                  <p className="text-sm md:text-base text-gray-200 drop-shadow-sm">{resortDetails.tagline}</p>
-                )}
+      
+      {/* Full-width Banner Area */}
+      <div className="relative w-full h-64 md:h-80 shadow-lg group mb-8">
+        <Image
+          src={resortDetails?.bannerImageUrl || "https://placehold.co/1200x400.png"}
+          alt={resortDetails?.name || "Resort banner placeholder"}
+          fill
+          style={{ objectFit: 'cover' }}
+          data-ai-hint="resort landscape aerial"
+          priority
+          unoptimized={resortDetails?.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" /> 
+        {resortDetails && (
+          <div className="absolute bottom-0 left-0 right-0 p-4 md:p-6 text-white flex items-end gap-4 container mx-auto"> {/* Container for content within banner */}
+            {resortDetails.logoUrl && (
+              <div className="relative w-16 h-16 md:w-24 md:h-24 rounded-md overflow-hidden flex-shrink-0 bg-white/20 border-2 border-white/50 shadow-lg backdrop-blur-sm">
+                <Image
+                  src={resortDetails.logoUrl}
+                  alt={`${resortDetails.name} logo`}
+                  fill
+                  style={{ objectFit: 'contain' }}
+                  unoptimized={resortDetails.logoUrl.includes('firebasestorage.googleapis.com')}
+                />
               </div>
+            )}
+            <div className="flex-grow">
+              <h1 className="text-2xl md:text-4xl font-bold drop-shadow-md">{resortDetails.name}</h1>
+              {resortDetails.tagline && (
+                <p className="text-sm md:text-base text-gray-200 drop-shadow-sm">{resortDetails.tagline}</p>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
 
-
+      {/* Main content area, constrained width */}
+      <main className="flex-grow container mx-auto px-4 pb-8"> {/* Added pb-8 for bottom padding */}
         <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -437,5 +437,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-    
