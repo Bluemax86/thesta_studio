@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -11,7 +12,7 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import { EditResortForm } from '@/components/admin/EditResortForm';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2, ShieldAlert, ArrowLeft } from 'lucide-react';
 
 export default function ResortSettingsPage() {
   const router = useRouter();
@@ -75,7 +76,7 @@ export default function ResortSettingsPage() {
         <AppHeader />
         <div className="flex flex-grow items-center justify-center">
           <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          <p className="ml-4 text-lg">Loading Resort Settings...</p>
+          <p className="ml-4 text-lg">Loading Resort Management...</p>
         </div>
       </div>
     );
@@ -127,6 +128,16 @@ export default function ResortSettingsPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
+        <div className="mb-6">
+          <Link href="/admin/dashboard" legacyBehavior>
+            <a className="inline-flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors">
+              <Button variant="outline" size="sm">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back to Dashboard
+              </Button>
+            </a>
+          </Link>
+        </div>
         <EditResortForm currentUser={currentUser} />
       </main>
     </div>
