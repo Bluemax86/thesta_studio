@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Accommodation, AccommodationType } from '@/lib/types';
+import type { UserProfile, Accommodation, AccommodationType, Resort } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreVertical, Trash2, Edit, Loader2, ShieldAlert } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -32,6 +32,7 @@ export default function AdminDashboardPage() {
 
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [resortDetails, setResortDetails] = useState<Resort | null>(null);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
   const [isLoading, setIsLoading] = useState(true); 
   const [isDataLoading, setIsDataLoading] = useState(false); 
@@ -49,11 +50,11 @@ export default function AdminDashboardPage() {
       if (user) {
         console.log(`[AdminDashboard] Auth effect: User found (UID: ${user.uid}). Setting currentUser.`);
         setCurrentUser(user);
-        // isLoading remains true, profile fetching is next
       } else {
         console.log("[AdminDashboard] Auth effect: No user found. Redirecting to /.");
         setCurrentUser(null);
         setUserProfile(null);
+        setResortDetails(null);
         setIsLoading(false); 
         router.push('/');
       }
@@ -74,11 +75,14 @@ export default function AdminDashboardPage() {
     }
     
     console.log(`[AdminDashboard] Profile effect: currentUser detected (UID: ${currentUser.uid}). Fetching profile and initial data listener setup.`);
-    if (!userProfile && !isLoading) setIsLoading(true); // Only set loading to true if it's not already and we don't have a profile yet.
+    // Don't set isLoading to true here if it's already false and profile is being re-fetched.
+    // Let the initial auth effect handle the very first isLoading=true.
     
     let unsubscribeAccommodations: Unsubscribe | undefined;
 
-    const fetchProfileAndSetupListener = async () => {
+    const fetchProfileAndData = async () => {
+      if (!isLoading) setIsLoading(true); // Set loading true for this combined fetch operation
+
       try {
         console.log(`[AdminDashboard] Profile effect: Fetching profile for UID: ${currentUser.uid}`);
         const profileDocRef = doc(db, 'profiles', currentUser.uid);
@@ -91,6 +95,20 @@ export default function AdminDashboardPage() {
 
           if (profileData.role === 'admin') {
             setError(null);
+            
+            // Fetch Resort Details
+            console.log(`[AdminDashboard] Fetching resort details for admin UID: ${currentUser.uid}`);
+            const resortDocRef = doc(db, 'resorts', currentUser.uid);
+            const resortDocSnap = await getDoc(resortDocRef);
+            if (resortDocSnap.exists()) {
+              setResortDetails(resortDocSnap.data() as Resort);
+              console.log(`[AdminDashboard] Resort details found.`);
+            } else {
+              setResortDetails(null);
+              console.log(`[AdminDashboard] No resort details found for this admin.`);
+            }
+
+            // Setup accommodations listener
             setIsDataLoading(true); 
             console.log(`[AdminDashboard] Profile effect: User is admin. Setting up accommodations listener for adminUid: ${currentUser.uid}`);
             
@@ -136,10 +154,12 @@ export default function AdminDashboardPage() {
           } else {
             setError('Access Denied. You do not have admin privileges.');
             console.log(`[AdminDashboard] Profile effect: User UID ${currentUser.uid} is not admin. Role: ${profileData.role}. Redirecting.`);
+            setResortDetails(null);
             router.push('/');
           }
         } else {
           setError('User profile not found.');
+          setResortDetails(null);
           console.warn(`[AdminDashboard] Profile effect: User profile not found for UID ${currentUser.uid}. Redirecting.`);
           router.push('/');
         }
@@ -147,14 +167,15 @@ export default function AdminDashboardPage() {
         console.error('[AdminDashboard] Profile effect: Error fetching dashboard data:', err);
         const dashboardErrorMsg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
         setError(dashboardErrorMsg);
+        setResortDetails(null);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
       } finally {
-        console.log("[AdminDashboard] Profile effect: fetchProfileAndSetupListener finished. Setting isLoading to false.");
+        console.log("[AdminDashboard] Profile effect: fetchProfileAndData finished. Setting isLoading to false.");
         setIsLoading(false);
       }
     };
 
-    fetchProfileAndSetupListener();
+    fetchProfileAndData();
 
     return () => {
       if (unsubscribeAccommodations) {
@@ -162,7 +183,7 @@ export default function AdminDashboardPage() {
         unsubscribeAccommodations();
       }
     };
-  }, [currentUser, router, toast]); // Removed isLoading and userProfile from here. userProfile is set inside.
+  }, [currentUser, router, toast]); 
 
 
   const handleAddAccommodationClick = () => {
@@ -171,7 +192,8 @@ export default function AdminDashboardPage() {
 
   const handleAccommodationAdded = () => {
     setIsAddDialogOpen(false);
-    toast({ title: "Accommodation Added", description: "The new listing will appear shortly." });
+    // No need to manually re-fetch, onSnapshot handles it.
+    // toast({ title: "Accommodation Added", description: "The new listing will appear shortly." });
   };
 
   const openDeleteDialog = (accommodation: Accommodation) => {
@@ -186,7 +208,10 @@ export default function AdminDashboardPage() {
         return;
     }
 
-    setIsDataLoading(true); 
+    // isDataLoading is managed by onSnapshot now, direct setting here might be redundant
+    // or could be set specifically for the delete operation if it feels slow.
+    // For simplicity, relying on onSnapshot's data update.
+
     try {
       const availabilityQuery = query(
         collection(db, "availability"),
@@ -210,8 +235,6 @@ export default function AdminDashboardPage() {
       console.error('[AdminDashboard] Error deleting accommodation:', error);
       const deleteErrorMsg = error instanceof Error ? error.message : 'Failed to delete accommodation.';
       toast({ title: "Deletion Error", description: deleteErrorMsg, variant: "destructive" });
-    } finally {
-      if (!isDataLoading && accommodations.length === 0) setIsDataLoading(false);
     }
   };
 
@@ -251,6 +274,8 @@ export default function AdminDashboardPage() {
   }
 
   if (!userProfile || userProfile.role !== 'admin') {
+    // This check might be redundant if isLoading correctly handles the unauthenticated/non-admin states already by redirecting.
+    // However, it's a good safeguard.
     return (
          <div className="flex flex-col min-h-screen">
             <AppHeader />
@@ -275,18 +300,42 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
+        {resortDetails && (
+          <Card className="mb-6 shadow-md overflow-hidden">
+            <CardContent className="p-4 flex items-center gap-4">
+              {resortDetails.logoUrl && (
+                <div className="relative w-20 h-20 rounded-md overflow-hidden flex-shrink-0 bg-muted">
+                  <Image
+                    src={resortDetails.logoUrl}
+                    alt={`${resortDetails.name} logo`}
+                    fill
+                    style={{ objectFit: 'contain' }}
+                    unoptimized={resortDetails.logoUrl.includes('firebasestorage.googleapis.com')}
+                  />
+                </div>
+              )}
+              <div className="flex-grow">
+                <h2 className="text-xl font-semibold text-primary-foreground">{resortDetails.name}</h2>
+                {resortDetails.tagline && (
+                  <p className="text-sm text-muted-foreground">{resortDetails.tagline}</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-2xl">Admin Dashboard</CardTitle>
-              <CardDescription>Manage accommodations for Thesta.</CardDescription>
+              <CardTitle className="text-2xl">Accommodations Dashboard</CardTitle>
+              <CardDescription>Manage your resort's accommodations.</CardDescription>
             </div>
             <Button onClick={handleAddAccommodationClick} size="lg">
               <PlusCircle className="mr-2 h-5 w-5" /> Add New Accommodation
             </Button>
           </CardHeader>
           <CardContent>
-            {isDataLoading && (
+            {isDataLoading && accommodations.length === 0 && ( // Show only if no data yet and loading
                  <div className="flex items-center justify-center py-8">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                     <p className="ml-3 text-muted-foreground">Loading accommodations...</p>
@@ -301,7 +350,7 @@ export default function AdminDashboardPage() {
             {!isDataLoading && accommodations.length === 0 && !error && (
               <p className="text-muted-foreground text-center py-8">No accommodations found for your account. Click "Add New Accommodation" to get started.</p>
             )}
-            {!isDataLoading && accommodations.length > 0 && (
+            {accommodations.length > 0 && ( // Only render table if accommodations exist
               <div className="overflow-x-auto">
                 <Table>
                   <ShadTableHeader>
