@@ -8,6 +8,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile } from '@/lib/types';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { EditResortForm } from '@/components/admin/EditResortForm';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2, ShieldAlert } from 'lucide-react';
@@ -27,20 +28,18 @@ export default function ResortSettingsPage() {
       } else {
         setCurrentUser(null);
         setUserProfile(null);
-        router.push('/'); // Redirect if not logged in
+        router.push('/'); 
       }
-      // isLoading will be handled by the profile fetching effect
     });
     return () => unsubscribeAuth();
   }, [router]);
 
   useEffect(() => {
     if (!currentUser) {
-      if (!auth.currentUser) setIsLoading(false); // Only set loading false if initial auth check also confirms no user
+      if (!auth.currentUser) setIsLoading(false); 
       return;
     }
 
-    // If currentUser exists, we must be past initial auth check, start loading profile
     setIsLoading(true); 
     const fetchUserProfile = async () => {
       try {
@@ -61,7 +60,7 @@ export default function ResortSettingsPage() {
         console.error("Error fetching user profile for resort settings:", err);
         const message = err instanceof Error ? err.message : "Failed to load profile data.";
         setError(message);
-        router.push('/'); // Redirect on error
+        router.push('/'); 
       } finally {
         setIsLoading(false);
       }
@@ -104,7 +103,6 @@ export default function ResortSettingsPage() {
   }
 
   if (!userProfile || userProfile.role !== 'admin') {
-     // This case should ideally be caught by the error state or redirect above
     return (
       <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -125,25 +123,11 @@ export default function ResortSettingsPage() {
     );
   }
 
-  // Main content for admin users
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <Card className="shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-2xl">Resort Settings</CardTitle>
-            <CardDescription>Manage general information about your resort.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground">
-              Resort management form and details will be displayed here.
-              This page is for {userProfile.fullName} (Admin).
-            </p>
-            {/* TODO: Add form to create/edit resort details */}
-            {/* TODO: Fetch and display existing resort details if any */}
-          </CardContent>
-        </Card>
+        <EditResortForm currentUser={currentUser} />
       </main>
     </div>
   );

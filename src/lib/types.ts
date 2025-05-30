@@ -21,7 +21,7 @@ export interface Accommodation {
   rating: number;
   reviewsCount: number;
   maxGuests: number;
-  description: string; // Longer description (formerly longDescription)
+  description: string;
   thumbnailImage: string;
   images: string[];
   amenities: Array<{ name: string }>;
@@ -32,8 +32,8 @@ export interface AvailabilityData {
   ownerId: string;
   year: number;
   month: number; // 1-12
-  days: { // days of the month e.g. "01", "15", "31"
-    [day: string]: string; // status e.g. "unavailable", "maintenance", "booked"
+  days: {
+    [day: string]: string;
   };
 }
 
@@ -41,7 +41,7 @@ export type PriceAdjustmentType = "fixed" | "percentage";
 
 export interface PriceAdjustment {
   type: PriceAdjustmentType;
-  value: number; // For fixed, it's the amount; for percentage, it's the percent (e.g., 10 for 10%)
+  value: number;
 }
 
 export interface PriceOverrideData {
@@ -49,7 +49,7 @@ export interface PriceOverrideData {
   ownerId: string;
   year: number;
   month: number; // 1-12
-  priceAdjustments: { // days of the month e.g. "01", "15", "31"
+  priceAdjustments: {
     [day: string]: PriceAdjustment;
   };
 }
@@ -63,12 +63,12 @@ export interface UserProfile {
 }
 
 export interface Resort {
-  id?: string; // Firestore document ID will be this
-  ownerId: string; // UID of the admin user who owns/created this resort
+  id?: string; // Firestore document ID will be ownerId, this field is for consistency if needed
+  ownerId: string;
   name: string;
   numberOfUnits: number;
-  constructionDate?: string; // e.g., "2020-05-15" or just year "2020"
-  logoUrl?: string; // URL to the logo image in Firebase Storage
+  constructionDate?: string;
+  logoUrl?: string;
   tagline?: string;
   createdAt: Timestamp;
   updatedAt?: Timestamp;

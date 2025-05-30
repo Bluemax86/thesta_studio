@@ -3,111 +3,68 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Default deny all reads and writes
+    // Default deny all
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // ACCOMMODATIONS: Public read, admin owner write/delete
+    // Accommodations: Public read, admin owner write/delete
     match /accommodations/{accommodationId} {
-      allow get, list: if true; // Anyone can read accommodation listings
-
-      // Only authenticated admin users can create accommodations
-      // and the ownerId in the document must match their UID
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                      && request.resource.data.ownerId == request.auth.uid;
-
-      // Only the admin user who owns the accommodation can update or delete it
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid
-                      && request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
-
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid;
+      allow get, list: if true; // Anyone can read accommodations
+      allow create: if request.auth != null && request.auth.token.role == 'admin' &&
+                       request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null && request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.ownerId == resource.data.ownerId; // ownerId cannot be changed
+      allow delete: if request.auth != null && request.auth.token.role == 'admin' &&
+                       resource.data.ownerId == request.auth.uid;
     }
 
-    // AVAILABILITY: Public read for booking checks, admin owner write/delete
+    // Availability: Public read, admin owner write/delete
     match /availability/{availabilityDocId} {
-      allow get, list: if true; // Booking process needs to check availability
-
-      // Only authenticated admin users can create availability
-      // and the ownerId in the document must match their UID
-      // And the accommodationId should exist (more complex rule for future)
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                      && request.resource.data.ownerId == request.auth.uid;
-
-
-      // Only the admin user who owns this availability record can update or delete it
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid
-                      && request.resource.data.ownerId == resource.data.ownerId; // Prevent changing ownerId
-
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid;
+      allow get, list: if true; // Anyone can check availability
+      allow create: if request.auth != null && request.auth.token.role == 'admin' &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.accommodationId != null; // Ensure accommodationId is present
+      allow update, delete: if request.auth != null && request.auth.token.role == 'admin' &&
+                               resource.data.ownerId == request.auth.uid;
     }
 
-    // PRICE OVERRIDES: Public read for booking calculations, admin owner write/delete
-    match /priceOverrides/{overrideDocId} {
-      allow get, list: if true; // Booking process needs to check price overrides
-
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                      && request.resource.data.ownerId == request.auth.uid;
-
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid
-                      && request.resource.data.ownerId == resource.data.ownerId;
-
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid;
+    // Price Overrides: Public read (for flows/booking logic), admin owner write/delete
+    match /priceOverrides/{priceOverrideDocId} {
+      allow get, list: if true; 
+      allow create: if request.auth != null && request.auth.token.role == 'admin' &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.accommodationId != null;
+      allow update, delete: if request.auth != null && request.auth.token.role == 'admin' &&
+                               resource.data.ownerId == request.auth.uid;
     }
 
-
-    // PROFILES: Users can manage their own profile.
+    // Profiles: Users can manage their own profile. Admins can potentially read others (not implemented here for read)
     match /profiles/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
-      allow list: if false; // Do not allow listing all profiles
-
-      // User can create their own profile, uid in doc must match auth uid
+      allow list: if false; // Don't allow listing all profiles by default
       allow create: if request.auth != null && request.auth.uid == userId &&
                        request.resource.data.uid == request.auth.uid &&
-                       request.resource.data.createdAt == request.time; // Ensure server timestamp
-
-      // User can update their own profile, but not uid, role, or createdAt
+                       request.resource.data.createdAt == request.time;
       allow update: if request.auth != null && request.auth.uid == userId &&
-                       request.resource.data.uid == resource.data.uid &&
-                       request.resource.data.role == resource.data.role &&
-                       request.resource.data.createdAt == resource.data.createdAt;
-
+                       request.resource.data.uid == resource.data.uid && // uid cannot be changed
+                       request.resource.data.createdAt == resource.data.createdAt && // createdAt cannot be changed
+                       !(request.resource.data.role != resource.data.role); // role cannot be changed by user
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
-    // RESORTS: Admin owners manage their own resort information.
-    match /resorts/{resortId} {
-      // Only the admin owner can read their resort document
-      allow get: if request.auth != null && request.auth.token.role == 'admin'
-                   && resource.data.ownerId == request.auth.uid;
-      // Listing all resorts is disallowed for now.
-      // Could be opened if needed, e.g., for a super-admin or specific public views.
-      allow list: if false;
-
-      // An admin can create a resort document if they are the owner.
-      // Assume one resort per admin for now; this rule allows creating a document
-      // where the document ID could be the ownerId for simplicity, or a unique ID.
-      allow create: if request.auth != null && request.auth.token.role == 'admin'
-                      && request.resource.data.ownerId == request.auth.uid
-                      && request.resource.data.createdAt == request.time;
-
-      // The admin owner can update their resort document.
-      // ownerId and createdAt cannot be changed.
-      allow update: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid
-                      && request.resource.data.ownerId == resource.data.ownerId
-                      && request.resource.data.createdAt == resource.data.createdAt;
-
-      // The admin owner can delete their resort document.
-      allow delete: if request.auth != null && request.auth.token.role == 'admin'
-                      && resource.data.ownerId == request.auth.uid;
+    // Resorts: Admin owners can manage their own resort document
+    // Document ID is expected to be the owner's UID.
+    match /resorts/{ownerId} {
+      allow read: if request.auth != null && request.auth.uid == ownerId &&
+                     request.auth.token.role == 'admin';
+      allow create, update: if request.auth != null && request.auth.uid == ownerId &&
+                               request.auth.token.role == 'admin' &&
+                               request.resource.data.ownerId == request.auth.uid;
+                               // Add more specific field validations as needed
+      allow delete: if request.auth != null && request.auth.uid == ownerId &&
+                       request.auth.token.role == 'admin';
     }
   }
 }
