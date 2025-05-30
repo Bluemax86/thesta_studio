@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
+import { Loader2, ImageUp } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const formSchema = z.object({
@@ -31,8 +31,8 @@ const formSchema = z.object({
   tagline: z.string().optional(),
   numberOfUnits: z.coerce.number().int().min(1, { message: "Number of units must be at least 1." }),
   constructionDate: z.string().refine((val) => {
-    if (!val || val.trim() === "") return true; // Optional field
-    return /^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(val); // YYYY or YYYY-MM
+    if (!val || val.trim() === "") return true; 
+    return /^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(val);
   }, { message: "Format as YYYY or YYYY-MM. Invalid month if provided." }).optional(),
 });
 
@@ -46,9 +46,15 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  
   const [logoFileToUpload, setLogoFileToUpload] = useState<File | null>(null);
   const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+
+  const [bannerFileToUpload, setBannerFileToUpload] = useState<File | null>(null);
+  const [currentBannerUrl, setCurrentBannerUrl] = useState<string | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string | null>(null);
+  
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
 
   const form = useForm<EditResortFormValues>({
@@ -64,7 +70,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   const fetchResortData = useCallback(async () => {
     if (!currentUser) {
       setIsLoading(false);
-      setInitialDataLoaded(true); // Mark as loaded even if no user, to prevent re-fetch
+      setInitialDataLoaded(true);
       return;
     }
     console.log("[EditResortForm] Fetching resort data for user:", currentUser.uid);
@@ -83,11 +89,15 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         });
         setCurrentLogoUrl(resortData.logoUrl || null);
         setLogoPreview(resortData.logoUrl || null);
+        setCurrentBannerUrl(resortData.bannerImageUrl || null);
+        setBannerPreview(resortData.bannerImageUrl || null);
       } else {
         console.log("[EditResortForm] No existing resort data found. Resetting form to defaults.");
-        form.reset({ name: "", tagline: "", numberOfUnits: 1, constructionDate: "" }); // Explicitly reset to defaults
+        form.reset({ name: "", tagline: "", numberOfUnits: 1, constructionDate: "" });
         setCurrentLogoUrl(null);
         setLogoPreview(null);
+        setCurrentBannerUrl(null);
+        setBannerPreview(null);
       }
     } catch (error) {
       console.error("[EditResortForm] Error fetching resort data:", error);
@@ -99,26 +109,34 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   }, [currentUser, form, toast]);
 
   useEffect(() => {
-    // Fetch data only if currentUser is available and initial data hasn't been loaded yet.
     if (currentUser && !initialDataLoaded) {
       fetchResortData();
     }
   }, [currentUser, fetchResortData, initialDataLoaded]);
 
-  const handleLogoFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    type: 'logo' | 'banner'
+  ) => {
     const file = event.target.files?.[0];
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast({ title: "File Too Large", description: "Logo image must be less than 2MB.", variant: "destructive" });
+      if (file.size > (type === 'logo' ? 2 : 5) * 1024 * 1024) { // Logo 2MB, Banner 5MB limit
+        toast({ title: "File Too Large", description: `${type === 'logo' ? 'Logo' : 'Banner'} image must be less than ${type === 'logo' ? 2 : 5}MB.`, variant: "destructive" });
         return;
       }
       if (!file.type.startsWith('image/')) {
-        toast({ title: "Invalid File Type", description: "Please select an image file for the logo.", variant: "destructive" });
+        toast({ title: "Invalid File Type", description: `Please select an image file for the ${type}.`, variant: "destructive" });
         return;
       }
-      setLogoFileToUpload(file);
-      setLogoPreview(URL.createObjectURL(file));
-      // Mark form as dirty if a new file is selected
+
+      if (type === 'logo') {
+        setLogoFileToUpload(file);
+        setLogoPreview(URL.createObjectURL(file));
+      } else {
+        setBannerFileToUpload(file);
+        setBannerPreview(URL.createObjectURL(file));
+      }
+      
       if (!form.formState.isDirty) {
         form.setValue("name", form.getValues().name, { shouldDirty: true });
       }
@@ -130,59 +148,75 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
       toast({ title: "Authentication Error", description: "You must be logged in.", variant: "destructive" });
       return;
     }
-    console.log("[EditResortForm] onSubmit called. Current user UID:", currentUser.uid);
-    console.log("[EditResortForm] Form values submitted:", values);
-
     setIsSaving(true);
     let newUploadedLogoUrl = currentLogoUrl; 
+    let newUploadedBannerUrl = currentBannerUrl;
 
     try {
+      // Handle Logo Upload
       if (logoFileToUpload) {
         console.log("[EditResortForm] New logo file selected for upload:", logoFileToUpload.name);
         if (currentLogoUrl && currentLogoUrl.includes("firebasestorage.googleapis.com")) {
           try {
             const oldLogoRef = storageRef(storage, currentLogoUrl);
             await deleteObject(oldLogoRef);
-            console.log("[EditResortForm] Old logo deleted successfully from Storage.");
           } catch (deleteError: any) {
-            if (deleteError.code !== 'storage/object-not-found') {
-              console.warn("[EditResortForm] Could not delete old logo from Storage:", deleteError);
-            } else {
-              console.log("[EditResortForm] Old logo not found in Storage, perhaps already deleted.");
-            }
+            if (deleteError.code !== 'storage/object-not-found') console.warn("[EditResortForm] Could not delete old logo:", deleteError);
           }
         }
-        
         const logoPath = `resort_logos/${currentUser.uid}/logo.${logoFileToUpload.name.split('.').pop()}`;
         const logoUploadRef = storageRef(storage, logoPath);
         await uploadBytes(logoUploadRef, logoFileToUpload);
         newUploadedLogoUrl = await getDownloadURL(logoUploadRef);
         setCurrentLogoUrl(newUploadedLogoUrl); 
         setLogoPreview(newUploadedLogoUrl);
-        console.log("[EditResortForm] New logo uploaded successfully to Storage. URL:", newUploadedLogoUrl);
-      } else {
-        console.log("[EditResortForm] No new logo file selected. Keeping current logo URL:", currentLogoUrl);
       }
 
-      const resortDataToSave = {
+      // Handle Banner Upload
+      if (bannerFileToUpload) {
+        console.log("[EditResortForm] New banner file selected for upload:", bannerFileToUpload.name);
+        if (currentBannerUrl && currentBannerUrl.includes("firebasestorage.googleapis.com")) {
+          try {
+            const oldBannerRef = storageRef(storage, currentBannerUrl);
+            await deleteObject(oldBannerRef);
+          } catch (deleteError: any) {
+            if (deleteError.code !== 'storage/object-not-found') console.warn("[EditResortForm] Could not delete old banner:", deleteError);
+          }
+        }
+        const bannerPath = `resort_banners/${currentUser.uid}/banner.${bannerFileToUpload.name.split('.').pop()}`;
+        const bannerUploadRef = storageRef(storage, bannerPath);
+        await uploadBytes(bannerUploadRef, bannerFileToUpload);
+        newUploadedBannerUrl = await getDownloadURL(bannerUploadRef);
+        setCurrentBannerUrl(newUploadedBannerUrl);
+        setBannerPreview(newUploadedBannerUrl);
+      }
+
+      const resortDataToSave: Partial<Resort> = { // Use Partial<Resort> for update
         ownerId: currentUser.uid,
         name: values.name,
         tagline: values.tagline || "",
         numberOfUnits: Number(values.numberOfUnits),
         constructionDate: values.constructionDate || "",
         logoUrl: newUploadedLogoUrl || "",
+        bannerImageUrl: newUploadedBannerUrl || "",
         updatedAt: Timestamp.now(),
       };
       
       const resortDocRef = doc(db, "resorts", currentUser.uid);
       const resortDocSnap = await getDoc(resortDocRef);
 
-      let finalData;
+      let finalData: Resort;
       if (!resortDocSnap.exists()) {
-        finalData = { ...resortDataToSave, createdAt: Timestamp.now() };
+        // Ensure all required fields for a new Resort document are present
+        finalData = {
+            ...resortDataToSave,
+            name: resortDataToSave.name!, // name is required by schema
+            numberOfUnits: resortDataToSave.numberOfUnits!, // also required
+            createdAt: Timestamp.now() 
+        } as Resort; // Assert as Resort type
         console.log("[EditResortForm] Creating new resort document with data:", finalData);
       } else {
-        finalData = resortDataToSave; // For merge:true, no need to spread old data
+        finalData = resortDataToSave as Resort; // For merge:true, existing fields will be kept
         console.log("[EditResortForm] Updating existing resort document. New data for merge:", finalData);
       }
       
@@ -190,7 +224,8 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
 
       toast({ title: "Resort Settings Saved", description: "Your resort information has been updated." });
       setLogoFileToUpload(null); 
-      form.reset(values); // Reset form with the new values, also resets dirty state
+      setBannerFileToUpload(null);
+      form.reset(values); 
     } catch (error) {
       console.error("[EditResortForm] Error saving resort settings:", error);
       const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -200,7 +235,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
     }
   }
 
-  if (isLoading && !initialDataLoaded) { // Show loading only on initial data fetch
+  if (isLoading && !initialDataLoaded) {
     return (
       <div className="flex justify-center items-center py-10">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -210,33 +245,65 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   }
 
   return (
-    <Card className="max-w-2xl mx-auto shadow-lg">
+    <Card className="max-w-3xl mx-auto shadow-lg">
       <CardHeader>
         <CardTitle className="text-xl">Manage Your Resort Information</CardTitle>
-        <CardDescription>Keep your resort details up to date. The logo will be used in the application header.</CardDescription>
+        <CardDescription>Keep your resort details up to date. Images will be displayed on your admin dashboard.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <FormItem>
-              <FormLabel>Resort Logo</FormLabel>
-              <FormControl>
-                <Input 
-                  type="file" 
-                  accept="image/png, image/jpeg, image/webp, image/svg+xml" 
-                  onChange={handleLogoFileChange} 
-                  className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-                  disabled={isSaving}
-                />
-              </FormControl>
-              {logoPreview && (
-                <div className="mt-4 relative w-40 h-20 rounded border p-1 bg-muted/20">
-                  <Image src={logoPreview} alt="Logo preview" fill style={{ objectFit: 'contain' }} unoptimized={logoPreview.startsWith('blob:')} />
-                </div>
-              )}
-              {!logoPreview && <p className="text-xs text-muted-foreground mt-1">No logo uploaded. Recommended: SVG or transparent PNG, max 2MB.</p>}
-              <FormMessage />
-            </FormItem>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                <FormItem>
+                  <FormLabel>Resort Logo</FormLabel>
+                  <FormControl>
+                    <Input 
+                      type="file" 
+                      accept="image/png, image/jpeg, image/webp, image/svg+xml" 
+                      onChange={(e) => handleImageFileChange(e, 'logo')}
+                      className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+                      disabled={isSaving}
+                    />
+                  </FormControl>
+                  {logoPreview ? (
+                    <div className="mt-4 relative w-40 h-20 rounded border p-1 bg-muted/20">
+                      <Image src={logoPreview} alt="Logo preview" fill style={{ objectFit: 'contain' }} unoptimized={logoPreview.startsWith('blob:')} />
+                    </div>
+                  ) : (
+                     <div className="mt-2 p-4 border-2 border-dashed border-muted-foreground/30 rounded-md flex flex-col items-center justify-center h-20 text-muted-foreground">
+                        <ImageUp size={24} className="mb-1"/>
+                        <span className="text-xs">Upload Logo (max 2MB)</span>
+                     </div>
+                  )}
+                  <FormMessage />
+                </FormItem>
+
+                <FormItem>
+                  <FormLabel>Resort Banner Image</FormLabel>
+                  <FormControl>
+                    <Input 
+                      type="file" 
+                      accept="image/png, image/jpeg, image/webp" 
+                      onChange={(e) => handleImageFileChange(e, 'banner')}
+                      className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+                      disabled={isSaving}
+                    />
+                  </FormControl>
+                  {bannerPreview ? (
+                    <div className="mt-4 relative aspect-video w-full max-w-sm rounded border p-1 bg-muted/20">
+                      <Image src={bannerPreview} alt="Banner preview" fill style={{ objectFit: 'contain' }} unoptimized={bannerPreview.startsWith('blob:')} />
+                    </div>
+                  ) : (
+                    <div className="mt-2 p-4 border-2 border-dashed border-muted-foreground/30 rounded-md flex flex-col items-center justify-center aspect-video max-w-sm text-muted-foreground">
+                        <ImageUp size={32} className="mb-2"/>
+                        <span className="text-sm">Upload Banner (max 5MB)</span>
+                    </div>
+                  )}
+                  <FormMessage />
+                </FormItem>
+            </div>
+
 
             <FormField
               control={form.control}
@@ -297,7 +364,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
             
             <Button 
               type="submit" 
-              disabled={isSaving || (isLoading && !initialDataLoaded) || (!form.formState.isDirty && !logoFileToUpload)} 
+              disabled={isSaving || (isLoading && !initialDataLoaded) || (!form.formState.isDirty && !logoFileToUpload && !bannerFileToUpload)} 
               className="w-full sm:w-auto"
             >
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -3,18 +3,14 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // ACCOMMODATION IMAGES
-    // Allow public read access to images in the accommodations_images path
-    match /accommodations_images/{allPaths=**} {
+    // USER PROFILES
+    // Allow users to read public profile images.
+    match /profile_images/{userId}/{allPaths=**} {
       allow read: if true;
     }
-    // Allow authenticated users (admins, based on custom claims) to write to accommodations_images
-    // Further restrict by ownerId if images are stored under owner-specific paths.
-    // Example: /accommodations_images/{ownerId}/{accommodationId}/{fileName}
-    match /accommodations_images/{ownerId}/{imagePath=**} {
-      allow write: if request.auth != null && request.auth.uid == ownerId;
-      // Consider adding && request.auth.token.role == 'admin' if only admins should upload
-      // even to their own folders. For now, owner UID match is the primary check here.
+    // Allow authenticated users to write to their own profile image path.
+    match /profile_images/{userId}/{fileName} {
+      allow write: if request.auth != null && request.auth.uid == userId;
     }
 
     // RESORT LOGOS
@@ -29,10 +25,35 @@ service firebase.storage {
                    && request.auth.uid == ownerId;
     }
 
-    // USER PROFILE PICTURES (Example for future use)
-    // match /user_profile_pictures/{userId}/{allPaths=**} {
-    //   allow read: if true; // Or restrict to only the user themselves
-    //   allow write: if request.auth != null && request.auth.uid == userId;
-    // }
+    // RESORT BANNERS
+    // Allow public read access to resort banners.
+    match /resort_banners/{allPaths=**} {
+      allow read: if true;
+    }
+    // Allow admin owners to write (upload/update/delete) their own resort banner.
+    // Assumes banner is stored at resort_banners/{ownerId}/{fileName}
+    match /resort_banners/{ownerId}/{fileName} {
+      allow write: if request.auth != null && request.auth.token.role == 'admin'
+                   && request.auth.uid == ownerId;
+    }
+
+    // ACCOMMODATION IMAGES
+    // Allow public read access to all accommodation images.
+    match /accommodations_images/{allPaths=**} {
+      allow read: if true;
+    }
+    // Allow admin owners to write to their own accommodation image paths.
+    // Path structure: accommodations_images/{ownerId}/{accommodationId or timestamp}/{fileName}
+    match /accommodations_images/{ownerId}/{subPath}/{fileName} {
+      allow write: if request.auth != null && request.auth.token.role == 'admin' 
+                   && request.auth.uid == ownerId;
+    }
+
+    // Default deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
   }
 }
+
+    
