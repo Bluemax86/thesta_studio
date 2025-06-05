@@ -388,7 +388,7 @@ export default function AdminDashboardPage() {
                           <TableCell>{acc.type}</TableCell>
                           <TableCell>{acc.bedrooms}</TableCell>
                           <TableCell>{acc.location}</TableCell>
-                          <TableCell className="text-right text-accent font-semibold">${acc.pricePerNight}</TableCell>
+                          <TableCell className="text-right text-primary font-semibold">${acc.pricePerNight}</TableCell>
                           <TableCell className="text-center">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>

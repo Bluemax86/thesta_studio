@@ -99,7 +99,7 @@ export function AccommodationItem({ accommodation, onSelect, isSelected }: Accom
             <span>{accommodation.location} - {accommodation.type}</span>
           </div>
           <div className="flex items-center justify-between pt-2">
-            <p className="text-lg font-semibold text-accent">
+            <p className="text-lg font-semibold text-primary">
               ${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span>
             </p>
           </div>

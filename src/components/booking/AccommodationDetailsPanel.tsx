@@ -338,7 +338,7 @@ export function AccommodationDetailsPanel({ accommodation, onClose, isSheet = fa
 
       <CardFooter className="flex-col items-stretch gap-3 pt-4 border-t">
         <div className="flex justify-between items-center">
-          <p className="text-xl font-bold text-accent">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
+          <p className="text-xl font-bold text-primary">${accommodation.pricePerNight} <span className="text-sm font-normal text-muted-foreground">/ night</span></p>
         </div>
         <Button size="lg" className="w-full" onClick={handleBooking} disabled={!dateRange?.from || !dateRange?.to || isLoadingAvailability}>
           Book Now
