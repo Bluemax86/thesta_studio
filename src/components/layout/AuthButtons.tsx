@@ -135,12 +135,6 @@ export function AuthButtons() {
                   Admin Dashboard
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/admin/resort-settings" className="flex items-center cursor-pointer">
-                  <Building className="mr-2 h-4 w-4" />
-                  Resort Management
-                </Link>
-              </DropdownMenuItem>
             </>
           )}
           <DropdownMenuItem asChild>

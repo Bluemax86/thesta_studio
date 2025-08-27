@@ -14,6 +14,7 @@ import { PlusCircle, Edit, Loader2, ShieldAlert, Building } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
+import { AddResortDialog } from '@/components/admin/AddResortDialog';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -25,6 +26,7 @@ export default function AdminDashboardPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAddResortDialogOpen, setIsAddResortDialogOpen] = useState(false);
 
   // Auth state listener
   useEffect(() => {
@@ -183,6 +185,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
+    <>
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
@@ -192,7 +195,7 @@ export default function AdminDashboardPage() {
               <h1 className="text-3xl font-bold">Resort Dashboard</h1>
               <p className="text-muted-foreground">Manage your resorts and their accommodations.</p>
             </div>
-            <Button onClick={() => router.push('/admin/resort-settings')} size="lg">
+            <Button onClick={() => setIsAddResortDialogOpen(true)} size="lg">
               <PlusCircle className="mr-2 h-5 w-5" /> Add New Resort
             </Button>
         </div>
@@ -219,7 +222,7 @@ export default function AdminDashboardPage() {
                             alt={`${resort.name} logo`}
                             fill
                             style={{ objectFit: 'contain' }}
-                            unoptimized={!!resort.logoUrl.includes('firebasestorage.googleapis.com')}
+                            unoptimized={!!resort.logoUrl?.includes('firebasestorage.googleapis.com')}
                             />
                         </div>
                     )}
@@ -248,7 +251,7 @@ export default function AdminDashboardPage() {
           <div className="text-center py-16 border-2 border-dashed rounded-lg mb-12">
             <p className="text-xl text-muted-foreground">No resorts found for your account.</p>
             <p className="text-sm text-muted-foreground mt-2">Click "Add New Resort" to get started.</p>
-             <Button onClick={() => router.push('/admin/resort-settings')} className="mt-6">
+             <Button onClick={() => setIsAddResortDialogOpen(true)} className="mt-6">
               <PlusCircle className="mr-2 h-5 w-5" /> Add Your First Resort
             </Button>
           </div>
@@ -307,5 +310,15 @@ export default function AdminDashboardPage() {
         </div>
       </main>
     </div>
+    <AddResortDialog
+      isOpen={isAddResortDialogOpen}
+      onOpenChange={setIsAddResortDialogOpen}
+      onResortAdded={() => {
+        setIsAddResortDialogOpen(false);
+        toast({ title: "Resort Added!", description: "Your new resort is now ready to be managed." });
+      }}
+      currentUser={currentUser}
+    />
+    </>
   );
 }

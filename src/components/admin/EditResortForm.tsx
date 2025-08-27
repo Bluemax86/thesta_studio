@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { doc, getDoc, setDoc, Timestamp, collection, query, where, getDocs, limit, addDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import type { Resort } from "@/lib/types";
@@ -40,15 +40,15 @@ type EditResortFormValues = z.infer<typeof formSchema>;
 
 interface EditResortFormProps {
   currentUser: FirebaseUser | null;
+  resortId: string;
+  onResortUpdated: () => void;
 }
 
-export function EditResortForm({ currentUser }: EditResortFormProps) {
+export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditResortFormProps) {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   
-  const [resortDocId, setResortDocId] = useState<string | null>(null);
-
   const [logoFileToUpload, setLogoFileToUpload] = useState<File | null>(null);
   const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -70,21 +70,24 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   });
 
   const fetchResortData = useCallback(async () => {
-    if (!currentUser) {
+    if (!currentUser || !resortId) {
       setIsLoading(false);
       setInitialDataLoaded(true);
       return;
     }
-    console.log("[EditResortForm] Fetching resort data for user:", currentUser.uid);
+    console.log("[EditResortForm] Fetching resort data for resort:", resortId);
     setIsLoading(true);
     try {
-      const resortDocRef = doc(db, 'resorts', currentUser.uid);
+      const resortDocRef = doc(db, 'resorts', resortId);
       const resortDocSnap = await getDoc(resortDocRef);
 
       if (resortDocSnap.exists()) {
         const resortData = resortDocSnap.data() as Resort;
+        if (resortData.ownerId !== currentUser.uid) {
+            toast({ title: "Error", description: "You are not authorized to edit this resort.", variant: "destructive" });
+            return;
+        }
         console.log("[EditResortForm] Existing resort data found:", resortData);
-        setResortDocId(resortDocSnap.id);
         form.reset({
           name: resortData.name || "",
           tagline: resortData.tagline || "",
@@ -96,13 +99,8 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         setCurrentBannerUrl(resortData.bannerImageUrl || null);
         setBannerPreview(resortData.bannerImageUrl || null);
       } else {
-        console.log("[EditResortForm] No existing resort data found. Resetting form to defaults.");
-        setResortDocId(null);
-        form.reset({ name: "", tagline: "", numberOfUnits: 1, constructionDate: "" });
-        setCurrentLogoUrl(null);
-        setLogoPreview(null);
-        setCurrentBannerUrl(null);
-        setBannerPreview(null);
+        console.log("[EditResortForm] No existing resort data found for this ID.");
+        toast({ title: "Error", description: "Resort data not found.", variant: "destructive" });
       }
     } catch (error) {
       console.error("[EditResortForm] Error fetching resort data:", error);
@@ -111,13 +109,13 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
       setIsLoading(false);
       setInitialDataLoaded(true);
     }
-  }, [currentUser, form, toast]);
+  }, [currentUser, resortId, form, toast]);
 
   useEffect(() => {
-    if (currentUser && !initialDataLoaded) {
+    if (currentUser && resortId && !initialDataLoaded) {
       fetchResortData();
     }
-  }, [currentUser, fetchResortData, initialDataLoaded]);
+  }, [currentUser, resortId, fetchResortData, initialDataLoaded]);
 
   const handleImageFileChange = (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -149,7 +147,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   };
 
   async function onSubmit(values: EditResortFormValues) {
-    if (!currentUser) {
+    if (!currentUser || !resortId) {
       toast({ title: "Authentication Error", description: "You must be logged in.", variant: "destructive" });
       return;
     }
@@ -160,38 +158,22 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
     try {
       // Handle Logo Upload
       if (logoFileToUpload) {
-        console.log("[EditResortForm] New logo file selected for upload:", logoFileToUpload.name);
         if (currentLogoUrl && currentLogoUrl.includes("firebasestorage.googleapis.com")) {
-          try {
-            const oldLogoRef = storageRef(storage, currentLogoUrl);
-            await deleteObject(oldLogoRef);
-          } catch (deleteError: any) {
-            if (deleteError.code !== 'storage/object-not-found') console.warn("[EditResortForm] Could not delete old logo:", deleteError);
-          }
+          try { await deleteObject(storageRef(storage, currentLogoUrl)); } catch (e: any) { if (e.code !== 'storage/object-not-found') console.warn("Old logo delete failed", e); }
         }
-        const logoPath = `resort_logos/${currentUser.uid}/logo.${logoFileToUpload.name.split('.').pop()}`;
-        const logoUploadRef = storageRef(storage, logoPath);
-        await uploadBytes(logoUploadRef, logoFileToUpload);
-        newUploadedLogoUrl = await getDownloadURL(logoUploadRef);
+        const logoPath = `resort_logos/${resortId}/logo.${logoFileToUpload.name.split('.').pop()}`;
+        newUploadedLogoUrl = await getDownloadURL(await uploadBytes(storageRef(storage, logoPath), logoFileToUpload));
         setCurrentLogoUrl(newUploadedLogoUrl); 
         setLogoPreview(newUploadedLogoUrl);
       }
 
       // Handle Banner Upload
       if (bannerFileToUpload) {
-        console.log("[EditResortForm] New banner file selected for upload:", bannerFileToUpload.name);
         if (currentBannerUrl && currentBannerUrl.includes("firebasestorage.googleapis.com")) {
-          try {
-            const oldBannerRef = storageRef(storage, currentBannerUrl);
-            await deleteObject(oldBannerRef);
-          } catch (deleteError: any) {
-            if (deleteError.code !== 'storage/object-not-found') console.warn("[EditResortForm] Could not delete old banner:", deleteError);
-          }
+          try { await deleteObject(storageRef(storage, currentBannerUrl)); } catch (e: any) { if (e.code !== 'storage/object-not-found') console.warn("Old banner delete failed", e); }
         }
-        const bannerPath = `resort_banners/${currentUser.uid}/banner.${bannerFileToUpload.name.split('.').pop()}`;
-        const bannerUploadRef = storageRef(storage, bannerPath);
-        await uploadBytes(bannerUploadRef, bannerFileToUpload);
-        newUploadedBannerUrl = await getDownloadURL(bannerUploadRef);
+        const bannerPath = `resort_banners/${resortId}/banner.${bannerFileToUpload.name.split('.').pop()}`;
+        newUploadedBannerUrl = await getDownloadURL(await uploadBytes(storageRef(storage, bannerPath), bannerFileToUpload));
         setCurrentBannerUrl(newUploadedBannerUrl);
         setBannerPreview(newUploadedBannerUrl);
       }
@@ -206,28 +188,14 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         updatedAt: Timestamp.now(),
       };
       
-      const resortDocRef = doc(db, "resorts", currentUser.uid); // Always use UID as doc ID
-      
-      const docSnap = await getDoc(resortDocRef);
-
-      if (docSnap.exists()) {
-          console.log("[EditResortForm] Updating existing resort document. Data:", resortDataToSave);
-          await setDoc(resortDocRef, resortDataToSave, { merge: true });
-      } else {
-          const fullData = {
-              ...resortDataToSave,
-              ownerId: currentUser.uid, // Add ownerId on creation
-              createdAt: Timestamp.now()
-          } as Resort;
-          console.log("[EditResortForm] Creating new resort document. Data:", fullData);
-          await setDoc(resortDocRef, fullData);
-          setResortDocId(resortDocRef.id);
-      }
+      const resortDocRef = doc(db, "resorts", resortId);
+      await setDoc(resortDocRef, resortDataToSave, { merge: true });
 
       toast({ title: "Resort Settings Saved", description: "Your resort information has been updated." });
       setLogoFileToUpload(null); 
       setBannerFileToUpload(null);
       form.reset(values); 
+      onResortUpdated();
     } catch (error) {
       console.error("[EditResortForm] Error saving resort settings:", error);
       const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -247,15 +215,9 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   }
 
   return (
-    <Card className="max-w-3xl mx-auto shadow-lg">
-      <CardHeader>
-        <CardTitle className="text-xl">Manage Your Resort Information</CardTitle>
-        <CardDescription>Keep your resort details up to date. Images will be displayed on your admin dashboard.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <div className="p-1 max-h-[80vh] overflow-y-auto">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-            
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                 <FormItem>
                   <FormLabel>Resort Logo</FormLabel>
@@ -305,7 +267,6 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
                   <FormMessage />
                 </FormItem>
             </div>
-
 
             <FormField
               control={form.control}
@@ -364,19 +325,18 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
               />
             </div>
             
-            <Button 
-              type="submit" 
-              disabled={isSaving || (isLoading && !initialDataLoaded) || (!form.formState.isDirty && !logoFileToUpload && !bannerFileToUpload)} 
-              className="w-full sm:w-auto"
-            >
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isSaving ? "Saving..." : "Save Resort Settings"}
-            </Button>
+            <div className="flex justify-end pt-4">
+                <Button 
+                  type="submit" 
+                  disabled={isSaving || (isLoading && !initialDataLoaded) || (!form.formState.isDirty && !logoFileToUpload && !bannerFileToUpload)} 
+                  className="w-full sm:w-auto"
+                >
+                  {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </Button>
+            </div>
           </form>
         </Form>
-      </CardContent>
-    </Card>
+    </div>
   );
 }
-
-    

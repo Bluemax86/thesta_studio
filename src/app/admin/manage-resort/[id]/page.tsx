@@ -17,6 +17,7 @@ import { Loader2, ShieldAlert, ArrowLeft, PlusCircle, Edit, Trash2, Home, BedDou
 import { useToast } from "@/hooks/use-toast";
 import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
 import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog';
+import { EditResortForm } from '@/components/admin/EditResortForm';
 
 export default function ManageResortPage() {
   const params = useParams();
@@ -32,9 +33,11 @@ export default function ManageResortPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isAddAccommodationDialogOpen, setIsAddAccommodationDialogOpen] = useState(false);
+  const [isDeleteAccommodationDialogOpen, setIsDeleteAccommodationDialogOpen] = useState(false);
   const [accommodationToDelete, setAccommodationToDelete] = useState<Accommodation | null>(null);
+  const [isEditResortDialogOpen, setIsEditResortDialogOpen] = useState(false);
+
 
   // Auth and Profile fetching
   useEffect(() => {
@@ -69,51 +72,57 @@ export default function ManageResortPage() {
     }
 
     setIsLoading(true);
+    let unsubscribeResort: Unsubscribe | undefined;
     let unsubscribeAccommodations: Unsubscribe | undefined;
 
     const fetchResortAndAccommodations = async () => {
-      try {
-        const resortDocRef = doc(db, 'resorts', resortId);
-        const resortDocSnap = await getDoc(resortDocRef);
+        try {
+            const resortDocRef = doc(db, 'resorts', resortId);
+            unsubscribeResort = onSnapshot(resortDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().ownerId === currentUser.uid) {
+                    setResort({ id: docSnap.id, ...docSnap.data() } as Resort);
 
-        if (resortDocSnap.exists() && resortDocSnap.data().ownerId === currentUser.uid) {
-          setResort({ id: resortDocSnap.id, ...resortDocSnap.data() } as Resort);
-
-          const accommodationsColRef = collection(db, 'accommodations');
-          const q = query(accommodationsColRef, where('resortId', '==', resortId), where('ownerId', '==', currentUser.uid));
-          
-          unsubscribeAccommodations = onSnapshot(q, (querySnapshot) => {
-            const fetchedAccommodations = querySnapshot.docs.map(docSnap => ({
-              id: docSnap.id,
-              ...docSnap.data()
-            } as Accommodation));
-            setAccommodations(fetchedAccommodations);
+                    const accommodationsColRef = collection(db, 'accommodations');
+                    const q = query(accommodationsColRef, where('resortId', '==', resortId), where('ownerId', '==', currentUser.uid));
+                    
+                    unsubscribeAccommodations = onSnapshot(q, (querySnapshot) => {
+                        const fetchedAccommodations = querySnapshot.docs.map(docSnap => ({
+                        id: docSnap.id,
+                        ...docSnap.data()
+                        } as Accommodation));
+                        setAccommodations(fetchedAccommodations);
+                        setIsLoading(false);
+                    }, (err) => {
+                        console.error("Error fetching accommodations:", err);
+                        setError("Failed to load accommodations.");
+                        setIsLoading(false);
+                    });
+                } else {
+                    setError("Resort not found or you don't have permission to access it.");
+                    setIsLoading(false);
+                }
+            }, (err) => {
+                console.error("Error fetching resort:", err);
+                setError("Failed to load resort data.");
+                setIsLoading(false);
+            });
+        } catch (err) {
+            setError("Failed to set up data listeners.");
             setIsLoading(false);
-          }, (err) => {
-            console.error("Error fetching accommodations:", err);
-            setError("Failed to load accommodations.");
-            setIsLoading(false);
-          });
-        } else {
-          setError("Resort not found or you don't have permission to access it.");
-          setIsLoading(false);
         }
-      } catch (err) {
-        setError("Failed to load resort data.");
-        setIsLoading(false);
-      }
     };
 
     fetchResortAndAccommodations();
 
     return () => {
+      if (unsubscribeResort) unsubscribeResort();
       if (unsubscribeAccommodations) unsubscribeAccommodations();
     };
   }, [currentUser, userProfile, resortId]);
 
   const handleOpenDeleteDialog = (accommodation: Accommodation) => {
     setAccommodationToDelete(accommodation);
-    setIsDeleteDialogOpen(true);
+    setIsDeleteAccommodationDialogOpen(true);
   };
   
   const handleConfirmDelete = async () => {
@@ -125,7 +134,7 @@ export default function ManageResortPage() {
         description: `"${accommodationToDelete.name}" has been permanently deleted.`,
       });
       setAccommodationToDelete(null);
-      setIsDeleteDialogOpen(false);
+      setIsDeleteAccommodationDialogOpen(false);
     } catch (err) {
       toast({
         title: "Deletion Failed",
@@ -174,14 +183,19 @@ export default function ManageResortPage() {
               <Button variant="outline" size="sm"><ArrowLeft className="mr-2 h-4 w-4" />Back to Dashboard</Button>
             </Link>
           </div>
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
             <div>
               <h1 className="text-3xl font-bold">Manage Accommodations</h1>
               <p className="text-muted-foreground">For resort: {resort?.name}</p>
             </div>
-            <Button size="lg" onClick={() => setIsAddDialogOpen(true)}>
-              <PlusCircle className="mr-2 h-5 w-5" /> Add Accommodation
-            </Button>
+            <div className="flex gap-2">
+                <Button size="lg" variant="outline" onClick={() => setIsEditResortDialogOpen(true)}>
+                    <Edit className="mr-2 h-5 w-5" /> Edit Resort Details
+                </Button>
+                <Button size="lg" onClick={() => setIsAddAccommodationDialogOpen(true)}>
+                    <PlusCircle className="mr-2 h-5 w-5" /> Add Accommodation
+                </Button>
+            </div>
           </div>
 
           <Card>
@@ -242,20 +256,50 @@ export default function ManageResortPage() {
       </div>
 
       <AddAccommodationDialog
-        isOpen={isAddDialogOpen}
-        onOpenChange={setIsAddDialogOpen}
-        onAccommodationAdded={() => setIsAddDialogOpen(false)}
+        isOpen={isAddAccommodationDialogOpen}
+        onOpenChange={setIsAddAccommodationDialogOpen}
+        onAccommodationAdded={() => setIsAddAccommodationDialogOpen(false)}
         resortId={resortId}
       />
       
       {accommodationToDelete && (
           <DeleteAccommodationDialog 
-            isOpen={isDeleteDialogOpen}
-            onOpenChange={setIsDeleteDialogOpen}
+            isOpen={isDeleteAccommodationDialogOpen}
+            onOpenChange={setIsDeleteAccommodationDialogOpen}
             accommodationName={accommodationToDelete.name}
             onConfirmDelete={handleConfirmDelete}
           />
       )}
+
+      {resort && currentUser && (
+        <Dialog open={isEditResortDialogOpen} onOpenChange={setIsEditResortDialogOpen}>
+            <DialogContent className="sm:max-w-[800px]">
+                <DialogHeader>
+                    <DialogTitle>Edit Resort Details</DialogTitle>
+                    <DialogDescription>
+                        Update the information for "{resort.name}".
+                    </DialogDescription>
+                </DialogHeader>
+                <EditResortForm
+                    currentUser={currentUser}
+                    resortId={resort.id}
+                    onResortUpdated={() => {
+                        toast({ title: "Resort Updated", description: "The resort details have been saved." });
+                        setIsEditResortDialogOpen(false);
+                    }}
+                />
+            </DialogContent>
+        </Dialog>
+      )}
+
     </>
   );
 }
+
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
