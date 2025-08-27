@@ -70,9 +70,27 @@ export interface Resort {
   constructionDate?: string;
   logoUrl?: string;
   tagline?: string;
-  bannerImageUrl?: string; // Added for the resort banner
+  bannerImageUrl?: string; 
   createdAt: Timestamp;
   updatedAt?: Timestamp;
 }
 
+export interface BusinessContactInfo {
+    email?: string;
+    facebook?: string;
+    phone?: string;
+    whatsapp?: string;
+    coordinates?: string;
+}
+
+export interface Business {
+    id: string; // Firestore document ID
+    name: string;
+    description: string;
+    place: string; // e.g., "Caye Caulker"
+    type: string[]; // e.g., ["accommodations", "resort"]
+    imageUrls: string[];
+    hoursOfOperation?: number[];
+    contactInfo?: BusinessContactInfo[];
+}
     

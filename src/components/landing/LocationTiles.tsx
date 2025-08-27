@@ -25,7 +25,7 @@ export function LocationTiles() {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {locations.map((location) => (
-        <Link key={location.name} href={`/booking?location=${encodeURIComponent(location.name)}`} passHref>
+        <Link key={location.name} href={`/destination/${encodeURIComponent(location.name.replace(/\s+/g, '-'))}`} passHref>
           <Card className="overflow-hidden group cursor-pointer transform transition-transform duration-300 hover:scale-105 hover:shadow-xl">
             <div className="relative h-60 w-full">
               <Image
