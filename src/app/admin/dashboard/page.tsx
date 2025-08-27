@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { collection, getDocs, query, where, onSnapshot, Unsubscribe, orderBy } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Unsubscribe, orderBy, doc, getDoc } from 'firebase/firestore';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { PlusCircle, Edit, Loader2, ShieldAlert, Building } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { useToast } from "@/hooks/use-toast";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
