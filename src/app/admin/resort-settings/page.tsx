@@ -129,13 +129,11 @@ export default function ResortSettingsPage() {
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
         <div className="mb-6">
-          <Link href="/admin/dashboard" legacyBehavior>
-            <a className="inline-flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors">
-              <Button variant="outline" size="sm" className="bg-card">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to Dashboard
-              </Button>
-            </a>
+          <Link href="/admin/dashboard" passHref legacyBehavior>
+            <Button variant="outline" size="sm" className="bg-card">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to Dashboard
+            </Button>
           </Link>
         </div>
         <EditResortForm currentUser={currentUser} />
