@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, Timestamp, collection, query, where, getDocs, limit, addDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import type { Resort } from "@/lib/types";
@@ -47,6 +47,8 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   
+  const [resortDocId, setResortDocId] = useState<string | null>(null);
+
   const [logoFileToUpload, setLogoFileToUpload] = useState<File | null>(null);
   const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -76,11 +78,15 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
     console.log("[EditResortForm] Fetching resort data for user:", currentUser.uid);
     setIsLoading(true);
     try {
-      const resortDocRef = doc(db, "resorts", currentUser.uid);
-      const resortDocSnap = await getDoc(resortDocRef);
-      if (resortDocSnap.exists()) {
+      const resortsRef = collection(db, 'resorts');
+      const q = query(resortsRef, where("ownerId", "==", currentUser.uid), limit(1));
+      const querySnapshot = await getDocs(q);
+
+      if (!querySnapshot.empty) {
+        const resortDocSnap = querySnapshot.docs[0];
         const resortData = resortDocSnap.data() as Resort;
         console.log("[EditResortForm] Existing resort data found:", resortData);
+        setResortDocId(resortDocSnap.id);
         form.reset({
           name: resortData.name || "",
           tagline: resortData.tagline || "",
@@ -93,6 +99,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         setBannerPreview(resortData.bannerImageUrl || null);
       } else {
         console.log("[EditResortForm] No existing resort data found. Resetting form to defaults.");
+        setResortDocId(null);
         form.reset({ name: "", tagline: "", numberOfUnits: 1, constructionDate: "" });
         setCurrentLogoUrl(null);
         setLogoPreview(null);
@@ -191,7 +198,7 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         setBannerPreview(newUploadedBannerUrl);
       }
 
-      const resortDataToSave: Partial<Resort> = { // Use Partial<Resort> for update
+      const resortDataToSave: Partial<Resort> = {
         ownerId: currentUser.uid,
         name: values.name,
         tagline: values.tagline || "",
@@ -202,25 +209,21 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         updatedAt: Timestamp.now(),
       };
       
-      const resortDocRef = doc(db, "resorts", currentUser.uid);
-      const resortDocSnap = await getDoc(resortDocRef);
-
-      let finalData: Resort;
-      if (!resortDocSnap.exists()) {
-        // Ensure all required fields for a new Resort document are present
-        finalData = {
-            ...resortDataToSave,
-            name: resortDataToSave.name!, // name is required by schema
-            numberOfUnits: resortDataToSave.numberOfUnits!, // also required
-            createdAt: Timestamp.now() 
-        } as Resort; // Assert as Resort type
-        console.log("[EditResortForm] Creating new resort document with data:", finalData);
+      if (resortDocId) {
+        // Update existing document
+        const resortDocRef = doc(db, "resorts", resortDocId);
+        await setDoc(resortDocRef, resortDataToSave, { merge: true });
+        console.log("[EditResortForm] Updating existing resort document. Data:", resortDataToSave);
       } else {
-        finalData = resortDataToSave as Resort; // For merge:true, existing fields will be kept
-        console.log("[EditResortForm] Updating existing resort document. New data for merge:", finalData);
+        // Create new document
+        const fullData = {
+            ...resortDataToSave,
+            createdAt: Timestamp.now()
+        } as Resort;
+        const newDocRef = await addDoc(collection(db, "resorts"), fullData);
+        setResortDocId(newDocRef.id);
+        console.log("[EditResortForm] Creating new resort document. Data:", fullData);
       }
-      
-      await setDoc(resortDocRef, finalData, { merge: true });
 
       toast({ title: "Resort Settings Saved", description: "Your resort information has been updated." });
       setLogoFileToUpload(null); 

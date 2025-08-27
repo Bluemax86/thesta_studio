@@ -4,7 +4,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, orderBy, deleteDoc, writeBatch, where, onSnapshot, Unsubscribe, limit } from 'firebase/firestore';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
@@ -95,14 +95,17 @@ export default function AdminDashboardPage() {
             setError(null);
             
             console.log(`[AdminDashboard] Fetching resort details for admin UID: ${currentUser.uid}`);
-            const resortDocRef = doc(db, 'resorts', currentUser.uid); // Use admin's UID as resort doc ID
-            const resortDocSnap = await getDoc(resortDocRef);
-            if (resortDocSnap.exists()) {
-              setResortDetails(resortDocSnap.data() as Resort);
-              console.log(`[AdminDashboard] Resort details found.`);
+            const resortsRef = collection(db, 'resorts');
+            const resortQuery = query(resortsRef, where('ownerId', '==', currentUser.uid), limit(1));
+            const resortQuerySnapshot = await getDocs(resortQuery);
+
+            if (!resortQuerySnapshot.empty) {
+                const resortDocSnap = resortQuerySnapshot.docs[0];
+                setResortDetails({ id: resortDocSnap.id, ...resortDocSnap.data() } as Resort);
+                console.log(`[AdminDashboard] Resort details found with ID: ${resortDocSnap.id}`);
             } else {
-              setResortDetails(null);
-              console.log(`[AdminDashboard] No resort details found for this admin.`);
+                setResortDetails(null);
+                console.log(`[AdminDashboard] No resort details found for this admin (ownerId: ${currentUser.uid}).`);
             }
 
             setIsDataLoading(true); 
@@ -437,3 +440,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
