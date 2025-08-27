@@ -10,7 +10,12 @@ export function AppHeader() {
           <Palmtree className="h-7 w-7 text-accent" />
           <span>Thesta</span>
         </Link>
-        <AuthButtons />
+        <div className="flex items-center gap-4">
+           <Link href="/booking" className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary">
+            Book a Stay
+          </Link>
+          <AuthButtons />
+        </div>
       </div>
     </header>
   );

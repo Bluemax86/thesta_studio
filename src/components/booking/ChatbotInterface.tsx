@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Send, Loader2 } from "lucide-react";
@@ -9,10 +9,17 @@ import { Send, Loader2 } from "lucide-react";
 interface ChatbotInterfaceProps {
   onSearch: (query: string) => Promise<void>;
   isLoading: boolean;
+  initialQuery?: string;
 }
 
-export function ChatbotInterface({ onSearch, isLoading }: ChatbotInterfaceProps) {
-  const [query, setQuery] = useState("");
+export function ChatbotInterface({ onSearch, isLoading, initialQuery }: ChatbotInterfaceProps) {
+  const [query, setQuery] = useState(initialQuery || "");
+
+  useEffect(() => {
+    if (initialQuery) {
+        setQuery(initialQuery);
+    }
+  }, [initialQuery]);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

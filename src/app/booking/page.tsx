@@ -1,0 +1,264 @@
+
+"use client";
+
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from 'next/navigation';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import type { Accommodation, UserProfile } from "@/lib/types";
+import { type ParseAccommodationRequestOutput } from "@/ai/flows/parse-accommodation-request";
+import { AppHeader } from "@/components/layout/AppHeader";
+import { ChatbotInterface } from "@/components/booking/ChatbotInterface";
+import { AccommodationListings } from "@/components/booking/AccommodationListings";
+import { AccommodationDetailsPanel } from "@/components/booking/AccommodationDetailsPanel";
+import { Sheet, SheetContent, SheetOverlay, SheetPortal } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { findAccommodations, type FindAccommodationsOutput } from "@/ai/flows/find-accommodations-flow";
+import { AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { format, parseISO, isValid as isValidDate } from 'date-fns';
+
+function BookingPageComponent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const locationQuery = searchParams.get('location');
+
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
+
+  const [selectedAccommodation, setSelectedAccommodation] = useState<Accommodation | null>(null);
+  const [searchResults, setSearchResults] = useState<Accommodation[]>([]);
+  const [isLoadingAiParse, setIsLoadingAiParse] = useState(false);
+  const [parsedRequest, setParsedRequest] = useState<ParseAccommodationRequestOutput | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isParamsExpanded, setIsParamsExpanded] = useState(true);
+
+  const isMobile = useIsMobile();
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user && auth.currentUser) { 
+        try {
+          const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
+          const profileDocSnap = await getDoc(profileDocRef);
+          if (profileDocSnap.exists()) {
+            const userProfile = profileDocSnap.data() as UserProfile;
+            if (userProfile.role === 'admin') {
+              router.replace('/admin/dashboard');
+              return; 
+            }
+          }
+        } catch (profileError) {
+          console.error("Error fetching user profile for admin redirect:", profileError);
+        }
+      }
+      setCheckingAuth(false); 
+    });
+
+    return () => unsubscribe();
+  }, [router]);
+
+  const handleSearch = async (query: string) => {
+    console.log(`[BookingPage] Attempting to call findAccommodations with query: "${query}"`);
+    setIsLoadingAiParse(true);
+    setError(null);
+    
+    const isInitialEmptySearch = query.trim() === "" && !initialLoadDone;
+    if (isInitialEmptySearch) {
+      setParsedRequest(null); // Ensure no params card for initial default load
+    }
+
+    try {
+      const result: FindAccommodationsOutput = await findAccommodations({ query });
+      console.log("[BookingPage] findAccommodations result:", result);
+
+      const { accommodations: fetchedAccommodations, parsedRequest: flowParsedRequest } = result;
+
+      setSearchResults(fetchedAccommodations);
+      
+      if (flowParsedRequest && Object.values(flowParsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== ""))) {
+        setParsedRequest(flowParsedRequest);
+      } else {
+        setParsedRequest(null); // No meaningful params parsed
+      }
+
+    } catch (err) {
+      console.error("Error finding accommodations on client:", err);
+      const errorMessage = err instanceof Error ? err.message : "An unknown error occurred during search.";
+      setError(`Sorry, I couldn't process your request. ${errorMessage}`);
+      setSearchResults([]); 
+      setParsedRequest(null); 
+    } finally {
+      setIsLoadingAiParse(false);
+      if (!initialLoadDone) {
+        setInitialLoadDone(true);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!checkingAuth && !initialLoadDone) {
+      const performInitialSearch = async () => {
+        if (auth.currentUser) {
+          const profileDocRef = doc(db, 'profiles', auth.currentUser.uid);
+          const profileDocSnap = await getDoc(profileDocRef);
+          if (profileDocSnap.exists() && (profileDocSnap.data() as UserProfile).role === 'admin') {
+            return;
+          }
+        }
+        if (!initialLoadDone) { 
+            const initialQuery = locationQuery ? `in ${locationQuery}` : "";
+            console.log(`[BookingPage] Initial load: Calling handleSearch with query: "${initialQuery}"`);
+            await handleSearch(initialQuery);
+        }
+      };
+      performInitialSearch();
+    }
+  }, [checkingAuth, initialLoadDone, locationQuery]);
+
+  const handleSelectAccommodation = (accommodation: Accommodation) => {
+    setSelectedAccommodation(accommodation);
+  };
+
+  const handleCloseDetails = () => {
+    setSelectedAccommodation(null);
+  };
+
+  if (checkingAuth && !initialLoadDone) {
+    return (
+      <div className="flex flex-col min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="ml-4 text-lg">Loading...</p>
+      </div>
+    );
+  }
+
+  const ParameterDisplayItem = ({ label, value, unit }: { label: string; value: any; unit?: string }) => {
+    let displayValue = "Not specified";
+    if (value !== undefined && value !== null) {
+      if (Array.isArray(value)) {
+        if (value.length > 0) displayValue = value.join(', ');
+        else displayValue = "Not specified"; 
+      } else if (String(value).trim() !== "") {
+        if ((label === "Start Date" || label === "End Date") && typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/) && isValidDate(parseISO(value))) {
+          displayValue = format(parseISO(value), "MMMM d, yyyy");
+        } else if ((label === "Maximum Number of Days" || label === "Minimum Number of Days") && typeof value === 'number' && unit) {
+          displayValue = `${value} ${unit}${value > 1 || value === 0 ? 's' : ''}`;
+        } else {
+          displayValue = String(value);
+        }
+      }
+    }
+    return (
+      <li className="flex justify-between text-sm py-1">
+        <span className="font-medium text-muted-foreground">{label}:</span>
+        <span className="text-right">{displayValue}</span>
+      </li>
+    );
+  };
+  
+  const shouldShowInterpretedParamsCard = error || (parsedRequest && Object.values(parsedRequest).some(v => v !== undefined && v !== null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "")));
+
+  return (
+    <>
+      <div className="flex flex-col min-h-screen bg-background">
+        <AppHeader />
+        <div className="sticky top-16 z-30 bg-background/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div className="container mx-auto px-4 py-4">
+            <ChatbotInterface onSearch={handleSearch} isLoading={isLoadingAiParse} initialQuery={locationQuery ? `in ${locationQuery}` : ''} />
+          </div>
+        </div>
+
+        <main className="flex-grow container mx-auto px-4 py-8">
+          {shouldShowInterpretedParamsCard && (
+            <Card className="mb-6 shadow-md">
+              <CardHeader className="flex flex-row items-center justify-between py-3">
+                <CardTitle className="text-lg">
+                  {error ? "Search Error" : "Interpreted Search Parameters:"}
+                </CardTitle>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsParamsExpanded(!isParamsExpanded)}
+                  aria-label={isParamsExpanded ? "Collapse parameters" : "Expand parameters"}
+                >
+                  {isParamsExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                </Button>
+              </CardHeader>
+              {isParamsExpanded && (
+                <CardContent className="p-4 pt-0">
+                  {error && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>Search Error</AlertTitle>
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+                  {parsedRequest && !error && (
+                    <div>
+                      <ul className="space-y-0">
+                        <ParameterDisplayItem label="Start Date" value={parsedRequest.startDate} />
+                        <ParameterDisplayItem label="End Date" value={parsedRequest.endDate} />
+                        <ParameterDisplayItem label="Number of Adults" value={parsedRequest.numberOfAdults} />
+                        <ParameterDisplayItem label="Amenities" value={parsedRequest.amenities} />
+                        <ParameterDisplayItem label="Bedrooms Requested" value={parsedRequest.bedrooms} />
+                        <ParameterDisplayItem label="Type of Accommodation" value={parsedRequest.typeOfAccommodation} />
+                      </ul>
+                    </div>
+                  )}
+                </CardContent>
+              )}
+            </Card>
+          )}
+
+          <div className="flex flex-col md:flex-row gap-6">
+            <div className={selectedAccommodation && !isMobile ? "w-full md:w-3/5 lg:w-2/3 transition-all duration-300 ease-in-out" : "w-full transition-all duration-300 ease-in-out"}>
+              <AccommodationListings
+                accommodations={searchResults}
+                onSelectAccommodation={handleSelectAccommodation}
+                selectedAccommodationId={selectedAccommodation?.id}
+                isLoading={isLoadingAiParse || (checkingAuth && !initialLoadDone)}
+              />
+            </div>
+
+            {selectedAccommodation && !isMobile && (
+              <div className="hidden md:block md:w-2/5 lg:w-1/3 sticky top-32 h-[calc(100vh-8rem-env(safe-area-inset-bottom))] self-start">
+                <AccommodationDetailsPanel
+                  accommodation={selectedAccommodation}
+                  onClose={handleCloseDetails}
+                />
+              </div>
+            )}
+          </div>
+        </main>
+
+        {selectedAccommodation && isMobile && (
+          <Sheet open={!!selectedAccommodation && isMobile} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDetails(); }}>
+             <SheetPortal>
+              <SheetOverlay />
+              <SheetContent side="right" className="w-[90vw] max-w-md p-0 border-l-0 shadow-2xl" aria-describedby={undefined}>
+                   <AccommodationDetailsPanel
+                      accommodation={selectedAccommodation}
+                      onClose={handleCloseDetails}
+                      isSheet={true}
+                   />
+              </SheetContent>
+            </SheetPortal>
+          </Sheet>
+        )}
+      </div>
+    </>
+  );
+}
+
+
+export default function BookingPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <BookingPageComponent />
+    </Suspense>
+  )
+}
