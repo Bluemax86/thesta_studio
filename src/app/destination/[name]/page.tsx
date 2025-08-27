@@ -13,9 +13,11 @@ import { Loader2, Search } from 'lucide-react';
 import Image from 'next/image';
 
 function BusinessCard({ business }: { business: Business }) {
-    const imageUrl = (business.imageUrls && business.imageUrls.length > 0 && business.imageUrls[0])
-        ? business.imageUrls[0]
+    const rawUrl = business.imageUrls && business.imageUrls.length > 0 ? business.imageUrls[0] : null;
+    const imageUrl = (rawUrl && rawUrl.startsWith('http')) 
+        ? rawUrl 
         : 'https://picsum.photos/600/400';
+
     return (
         <Card className="overflow-hidden shadow-lg hover:shadow-xl transition-shadow duration-300">
             <div className="relative h-48 w-full">
