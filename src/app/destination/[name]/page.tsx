@@ -38,30 +38,6 @@ function BusinessCard({ business }: { business: Business }) {
     );
 }
 
-const synonymMap: Record<string, string[]> = {
-    "hotel": ["resort", "resorts", "accommodations", "accommodation", "lodging", "inn", "motel"],
-    "food": ["restaurant", "cafe", "eatery", "dining", "bistro"],
-    "bar": ["pub", "lounge", "nightclub"],
-    "shop": ["store", "boutique", "market", "gift shop"],
-};
-
-// Function to find all related terms for a given search query
-const getSearchTerms = (query: string): string[] => {
-    const lowercasedQuery = query.toLowerCase();
-    const terms = [lowercasedQuery]; // Always include the original query
-
-    for (const key in synonymMap) {
-        // If the query is a key or a value in a synonym list
-        if (key === lowercasedQuery || synonymMap[key].includes(lowercasedQuery)) {
-            terms.push(key, ...synonymMap[key]);
-            break; // Stop after finding the first matching group
-        }
-    }
-    // Return a unique set of terms
-    return Array.from(new Set(terms));
-};
-
-
 export default function DestinationPage() {
     const params = useParams();
     const destinationName = useMemo(() => {
@@ -105,7 +81,7 @@ export default function DestinationPage() {
             return;
         }
 
-        const searchTerms = getSearchTerms(searchTerm);
+        const lowercasedSearchTerm = searchTerm.toLowerCase();
         
         const filteredData = businesses.filter(item => {
             const businessText = [
@@ -114,8 +90,7 @@ export default function DestinationPage() {
                 ...item.type.map(t => t.toLowerCase())
             ].join(' ');
 
-            // Check if any of the search terms (including synonyms) are present
-            return searchTerms.some(term => businessText.includes(term));
+            return businessText.includes(lowercasedSearchTerm);
         });
 
         setFilteredBusinesses(filteredData);
