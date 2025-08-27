@@ -93,4 +93,10 @@ export interface Business {
     hoursOfOperation?: number[];
     contactInfo?: BusinessContactInfo[];
 }
+
+export interface Place {
+  id: string;
+  place: string;
+  imageUrl: string;
+}
     
