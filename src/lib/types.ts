@@ -85,6 +85,7 @@ export interface BusinessContactInfo {
 
 export interface Business {
     id: string; // Firestore document ID
+    ownerId: string;
     name: string;
     description: string;
     place: string; // e.g., "Caye Caulker"

@@ -8,9 +8,9 @@ import { collection, query, where, onSnapshot, type Unsubscribe, orderBy, doc, g
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Resort } from '@/lib/types';
+import type { UserProfile, Resort, Business } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, Building } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, Building, Store } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
@@ -22,6 +22,7 @@ export default function AdminDashboardPage() {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [resorts, setResorts] = useState<Resort[]>([]);
+  const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export default function AdminDashboardPage() {
     }
     
     let unsubscribeResorts: Unsubscribe | undefined;
+    let unsubscribeBusinesses: Unsubscribe | undefined;
 
     const fetchProfileAndData = async () => {
       if (!isLoading) setIsLoading(true);
@@ -66,10 +68,9 @@ export default function AdminDashboardPage() {
             
             // Set up real-time listener for resorts
             const resortsColRef = collection(db, 'resorts');
-            const q = query(resortsColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
+            const resortsQuery = query(resortsColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
             
-            unsubscribeResorts = onSnapshot(q, (querySnapshot) => {
-              console.log(`[AdminDashboard] Resorts snapshot received: ${querySnapshot.docs.length} resorts for adminUid: ${currentUser.uid}`);
+            unsubscribeResorts = onSnapshot(resortsQuery, (querySnapshot) => {
               const fetchedResorts = querySnapshot.docs.map(docSnap => ({
                 id: docSnap.id,
                 ...docSnap.data()
@@ -82,6 +83,24 @@ export default function AdminDashboardPage() {
               setError(fetchErrorMsg);
               toast({ title: "Error Loading Resorts", description: fetchErrorMsg, variant: "destructive" });
             });
+
+            // Set up real-time listener for businesses
+            const businessesColRef = collection(db, 'businesses');
+            const businessesQuery = query(businessesColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
+
+            unsubscribeBusinesses = onSnapshot(businessesQuery, (querySnapshot) => {
+              const fetchedBusinesses = querySnapshot.docs.map(docSnap => ({
+                id: docSnap.id,
+                ...docSnap.data()
+              } as Business));
+              setBusinesses(fetchedBusinesses);
+            }, (err) => {
+               console.error('[AdminDashboard] Error fetching businesses with onSnapshot:', err);
+               const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load businesses.';
+               // Optionally add a toast for business loading errors too
+               toast({ title: "Error Loading Businesses", description: fetchErrorMsg, variant: "destructive" });
+            });
+
 
           } else {
             setError('Access Denied. You do not have admin privileges.');
@@ -103,9 +122,8 @@ export default function AdminDashboardPage() {
     fetchProfileAndData();
 
     return () => {
-      if (unsubscribeResorts) {
-        unsubscribeResorts();
-      }
+      if (unsubscribeResorts) unsubscribeResorts();
+      if (unsubscribeBusinesses) unsubscribeBusinesses();
     };
   }, [currentUser, router, toast]);
 
@@ -167,7 +185,8 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
+        {/* Resorts Section */}
+        <div className="flex items-center justify-between mb-6">
             <div>
               <h1 className="text-3xl font-bold">Resort Dashboard</h1>
               <p className="text-muted-foreground">Manage your resorts and their accommodations.</p>
@@ -178,7 +197,7 @@ export default function AdminDashboardPage() {
         </div>
         
         {resorts.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
             {resorts.map((resort) => (
               <Card key={resort.id || resort.ownerId} className="shadow-lg overflow-hidden flex flex-col">
                 <div className="relative w-full h-48 bg-muted">
@@ -225,7 +244,7 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         ) : (
-          <div className="text-center py-16 border-2 border-dashed rounded-lg">
+          <div className="text-center py-16 border-2 border-dashed rounded-lg mb-12">
             <p className="text-xl text-muted-foreground">No resorts found for your account.</p>
             <p className="text-sm text-muted-foreground mt-2">Click "Add New Resort" to get started.</p>
              <Button onClick={() => router.push('/admin/resort-settings')} className="mt-6">
@@ -233,6 +252,58 @@ export default function AdminDashboardPage() {
             </Button>
           </div>
         )}
+
+        {/* Businesses Section */}
+        <div className="border-t pt-8 mt-8">
+            <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-3xl font-bold">My Businesses</h2>
+                  <p className="text-muted-foreground">Manage your other business listings.</p>
+                </div>
+                <Button onClick={() => { /* Implement route to add business */ }} size="lg" variant="secondary">
+                  <PlusCircle className="mr-2 h-5 w-5" /> Add New Business
+                </Button>
+            </div>
+            
+            {businesses.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {businesses.map((business) => (
+                        <Card key={business.id} className="shadow-lg overflow-hidden flex flex-col">
+                            <div className="relative w-full h-48 bg-muted">
+                                <Image
+                                  src={(business.imageUrls && business.imageUrls.length > 0 && business.imageUrls[0].startsWith('http')) ? business.imageUrls[0] : "https://placehold.co/600x400.png"}
+                                  alt={business.name}
+                                  fill
+                                  style={{ objectFit: 'cover' }}
+                                  data-ai-hint="business exterior"
+                                  unoptimized={!!business.imageUrls?.[0]?.includes('firebasestorage.googleapis.com')}
+                                />
+                            </div>
+                            <CardHeader>
+                                <CardTitle>{business.name}</CardTitle>
+                                <CardDescription className="capitalize">{business.type.join(', ')} - {business.place}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex-grow">
+                                <p className="text-sm text-muted-foreground line-clamp-3">{business.description}</p>
+                            </CardContent>
+                             <CardFooter>
+                                <Button className="w-full" variant="outline">
+                                    <Edit className="mr-2 h-4 w-4" /> Manage Business
+                                </Button>
+                            </CardFooter>
+                        </Card>
+                    ))}
+                </div>
+            ) : (
+                <div className="text-center py-16 border-2 border-dashed rounded-lg">
+                    <p className="text-xl text-muted-foreground">No businesses found for your account.</p>
+                    <p className="text-sm text-muted-foreground mt-2">Click "Add New Business" to get started.</p>
+                    <Button onClick={() => { /* Implement route to add business */ }} className="mt-6" variant="secondary">
+                        <PlusCircle className="mr-2 h-5 w-5" /> Add Your First Business
+                    </Button>
+                </div>
+            )}
+        </div>
       </main>
     </div>
   );
