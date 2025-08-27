@@ -101,4 +101,9 @@ export interface Place {
   place: string;
   imageUrl: string;
 }
-    
+
+export interface BusinessType {
+  id: string;
+  title: string;
+  color: string;
+}

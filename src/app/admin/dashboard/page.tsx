@@ -15,6 +15,7 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
 import { AddResortDialog } from '@/components/admin/AddResortDialog';
+import { AddBusinessDialog } from '@/components/admin/AddBusinessDialog';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function AdminDashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isAddResortDialogOpen, setIsAddResortDialogOpen] = useState(false);
+  const [isAddBusinessDialogOpen, setIsAddBusinessDialogOpen] = useState(false);
 
   // Auth state listener
   useEffect(() => {
@@ -264,7 +266,7 @@ export default function AdminDashboardPage() {
                   <h2 className="text-3xl font-bold">My Businesses</h2>
                   <p className="text-muted-foreground">Manage your other business listings.</p>
                 </div>
-                <Button onClick={() => { /* Implement route to add business */ }} size="lg" variant="secondary">
+                <Button onClick={() => setIsAddBusinessDialogOpen(true)} size="lg" variant="secondary">
                   <PlusCircle className="mr-2 h-5 w-5" /> Add New Business
                 </Button>
             </div>
@@ -302,7 +304,7 @@ export default function AdminDashboardPage() {
                 <div className="text-center py-16 border-2 border-dashed rounded-lg">
                     <p className="text-xl text-muted-foreground">No businesses found for your account.</p>
                     <p className="text-sm text-muted-foreground mt-2">Click "Add New Business" to get started.</p>
-                    <Button onClick={() => { /* Implement route to add business */ }} className="mt-6" variant="secondary">
+                    <Button onClick={() => setIsAddBusinessDialogOpen(true)} className="mt-6" variant="secondary">
                         <PlusCircle className="mr-2 h-5 w-5" /> Add Your First Business
                     </Button>
                 </div>
@@ -316,6 +318,15 @@ export default function AdminDashboardPage() {
       onResortAdded={() => {
         setIsAddResortDialogOpen(false);
         toast({ title: "Resort Added!", description: "Your new resort is now ready to be managed." });
+      }}
+      currentUser={currentUser}
+    />
+    <AddBusinessDialog
+      isOpen={isAddBusinessDialogOpen}
+      onOpenChange={setIsAddBusinessDialogOpen}
+      onBusinessAdded={() => {
+        setIsAddBusinessDialogOpen(false);
+        toast({ title: "Business Added!", description: "Your new business listing is now live." });
       }}
       currentUser={currentUser}
     />
