@@ -78,12 +78,10 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
     console.log("[EditResortForm] Fetching resort data for user:", currentUser.uid);
     setIsLoading(true);
     try {
-      const resortsRef = collection(db, 'resorts');
-      const q = query(resortsRef, where("ownerId", "==", currentUser.uid), limit(1));
-      const querySnapshot = await getDocs(q);
+      const resortDocRef = doc(db, 'resorts', currentUser.uid);
+      const resortDocSnap = await getDoc(resortDocRef);
 
-      if (!querySnapshot.empty) {
-        const resortDocSnap = querySnapshot.docs[0];
+      if (resortDocSnap.exists()) {
         const resortData = resortDocSnap.data() as Resort;
         console.log("[EditResortForm] Existing resort data found:", resortData);
         setResortDocId(resortDocSnap.id);
@@ -199,7 +197,6 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
       }
 
       const resortDataToSave: Partial<Resort> = {
-        ownerId: currentUser.uid,
         name: values.name,
         tagline: values.tagline || "",
         numberOfUnits: Number(values.numberOfUnits),
@@ -209,20 +206,22 @@ export function EditResortForm({ currentUser }: EditResortFormProps) {
         updatedAt: Timestamp.now(),
       };
       
-      if (resortDocId) {
-        // Update existing document
-        const resortDocRef = doc(db, "resorts", resortDocId);
-        await setDoc(resortDocRef, resortDataToSave, { merge: true });
-        console.log("[EditResortForm] Updating existing resort document. Data:", resortDataToSave);
+      const resortDocRef = doc(db, "resorts", currentUser.uid); // Always use UID as doc ID
+      
+      const docSnap = await getDoc(resortDocRef);
+
+      if (docSnap.exists()) {
+          console.log("[EditResortForm] Updating existing resort document. Data:", resortDataToSave);
+          await setDoc(resortDocRef, resortDataToSave, { merge: true });
       } else {
-        // Create new document
-        const fullData = {
-            ...resortDataToSave,
-            createdAt: Timestamp.now()
-        } as Resort;
-        const newDocRef = await addDoc(collection(db, "resorts"), fullData);
-        setResortDocId(newDocRef.id);
-        console.log("[EditResortForm] Creating new resort document. Data:", fullData);
+          const fullData = {
+              ...resortDataToSave,
+              ownerId: currentUser.uid, // Add ownerId on creation
+              createdAt: Timestamp.now()
+          } as Resort;
+          console.log("[EditResortForm] Creating new resort document. Data:", fullData);
+          await setDoc(resortDocRef, fullData);
+          setResortDocId(resortDocRef.id);
       }
 
       toast({ title: "Resort Settings Saved", description: "Your resort information has been updated." });
