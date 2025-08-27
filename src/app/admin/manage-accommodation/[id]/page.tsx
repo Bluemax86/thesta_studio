@@ -13,12 +13,13 @@ import { AvailabilityCalendar } from '@/components/admin/AvailabilityCalendar';
 import { PriceOverrideCalendar } from '@/components/admin/PriceOverrideCalendar';
 import { AccommodationAnalytics } from '@/components/admin/AccommodationAnalytics';
 import { Button } from '@/components/ui/button';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mapStoredAmenities } from '@/lib/amenity-icons';
 import { ACCOMMODATION_TYPES } from '@/lib/types';
+import Link from 'next/link';
 
 export default function ManageAccommodationPage() {
   const params = useParams();
@@ -139,6 +140,7 @@ export default function ManageAccommodationPage() {
             setAccommodation({
               id: docSnap.id,
               ownerId: data.ownerId,
+              resortId: data.resortId,
               name: data.name,
               type: data.type as AccommodationType,
               location: data.location,
@@ -241,6 +243,13 @@ export default function ManageAccommodationPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
+        <div className="mb-6">
+            {accommodation.resortId && (
+                 <Link href={`/admin/manage-resort/${accommodation.resortId}`} passHref legacyBehavior>
+                    <Button variant="outline" size="sm"><ArrowLeft className="mr-2 h-4 w-4" />Back to Resort</Button>
+                 </Link>
+            )}
+        </div>
         <div className="mb-6">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="grid w-full grid-cols-4 md:w-auto md:inline-flex mb-6">
