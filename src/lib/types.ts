@@ -13,6 +13,7 @@ export type AccommodationType = typeof ACCOMMODATION_TYPES[number];
 export interface Accommodation {
   id: string;
   ownerId: string;
+  resortId?: string; // Added resortId as optional
   name:string;
   type: AccommodationType;
   location: string;
@@ -63,7 +64,7 @@ export interface UserProfile {
 }
 
 export interface Resort {
-  id?: string; // Firestore document ID will be ownerId, this field is for consistency if needed
+  id: string; 
   ownerId: string;
   name: string;
   numberOfUnits: number;

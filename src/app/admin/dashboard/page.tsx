@@ -4,13 +4,13 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { collection, query, where, onSnapshot, type Unsubscribe, orderBy, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Unsubscribe, orderBy } from 'firebase/firestore';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Resort, Business } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, Building, Store } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, Building } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
@@ -111,6 +111,7 @@ export default function AdminDashboardPage() {
           router.push('/');
         }
       } catch (err) {
+        console.error("Error fetching admin dashboard data:", err);
         const dashboardErrorMsg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
         setError(dashboardErrorMsg);
         toast({ title: "Error", description: dashboardErrorMsg, variant: "destructive" });
@@ -199,7 +200,7 @@ export default function AdminDashboardPage() {
         {resorts.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
             {resorts.map((resort) => (
-              <Card key={resort.id || resort.ownerId} className="shadow-lg overflow-hidden flex flex-col">
+              <Card key={resort.id} className="shadow-lg overflow-hidden flex flex-col">
                 <div className="relative w-full h-48 bg-muted">
                     <Image
                       src={resort.bannerImageUrl || "https://placehold.co/600x400.png"}
@@ -234,7 +235,7 @@ export default function AdminDashboardPage() {
                   </div>
                 </CardContent>
                 <CardFooter>
-                    <Link href={`/admin/dashboard`} passHref legacyBehavior>
+                    <Link href={`/admin/manage-resort/${resort.id}`} passHref legacyBehavior>
                         <Button className="w-full">
                             <Edit className="mr-2 h-4 w-4" /> Manage Accommodations
                         </Button>

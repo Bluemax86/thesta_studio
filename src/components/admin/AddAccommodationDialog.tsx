@@ -62,9 +62,10 @@ interface AddAccommodationDialogProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onAccommodationAdded: () => void;
+  resortId: string | null;
 }
 
-export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAdded }: AddAccommodationDialogProps) {
+export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAdded, resortId }: AddAccommodationDialogProps) {
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
@@ -146,6 +147,12 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
         setIsSaving(false);
         return;
     }
+    if (!resortId) {
+        toast({ title: "Resort Error", description: "A valid resort ID is required to add an accommodation.", variant: "destructive"});
+        setIsSaving(false);
+        return;
+    }
+
     setIsSaving(true);
     let uploadedThumbnailUrl: string | undefined = undefined;
     const uploadedImageUrls: string[] = [];
@@ -208,8 +215,9 @@ export function AddAccommodationDialog({ isOpen, onOpenChange, onAccommodationAd
 
       const amenitiesArray = values.amenities.split(',').map(amenity => ({ name: amenity.trim() })).filter(a => a.name);
       
-      const newAccommodationData: Omit<Accommodation, 'id' | 'title'> = {
+      const newAccommodationData: Omit<Accommodation, 'id'> = {
         ownerId: ownerId, 
+        resortId: resortId,
         name: values.name,
         type: values.type,
         location: values.location,
