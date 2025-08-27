@@ -24,16 +24,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, ImageUp } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "Resort name must be at least 3 characters." }),
   tagline: z.string().optional(),
   numberOfUnits: z.coerce.number().int().min(1, { message: "Number of units must be at least 1." }),
-  constructionDate: z.string().refine((val) => {
-    if (!val || val.trim() === "") return true; 
-    return /^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(val);
-  }, { message: "Format as YYYY or YYYY-MM. Invalid month if provided." }).optional(),
 });
 
 type EditResortFormValues = z.infer<typeof formSchema>;
@@ -65,7 +60,6 @@ export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditR
       name: "",
       tagline: "",
       numberOfUnits: 1,
-      constructionDate: "",
     },
   });
 
@@ -92,7 +86,6 @@ export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditR
           name: resortData.name || "",
           tagline: resortData.tagline || "",
           numberOfUnits: resortData.numberOfUnits || 1,
-          constructionDate: resortData.constructionDate || "",
         });
         setCurrentLogoUrl(resortData.logoUrl || null);
         setLogoPreview(resortData.logoUrl || null);
@@ -182,7 +175,6 @@ export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditR
         name: values.name,
         tagline: values.tagline || "",
         numberOfUnits: Number(values.numberOfUnits),
-        constructionDate: values.constructionDate || "",
         logoUrl: newUploadedLogoUrl || "",
         bannerImageUrl: newUploadedBannerUrl || "",
         updatedAt: Timestamp.now(),
@@ -296,8 +288,7 @@ export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditR
               )}
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField
+            <FormField
                 control={form.control}
                 name="numberOfUnits"
                 render={({ field }) => (
@@ -310,20 +301,6 @@ export function EditResortForm({ currentUser, resortId, onResortUpdated }: EditR
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="constructionDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Construction Date (YYYY or YYYY-MM)</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., 2020 or 2020-05" {...field} value={field.value ?? ""} disabled={isSaving} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
             
             <div className="flex justify-end pt-4">
                 <Button 

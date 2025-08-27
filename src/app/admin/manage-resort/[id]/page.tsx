@@ -18,6 +18,14 @@ import { useToast } from "@/hooks/use-toast";
 import { AddAccommodationDialog } from '@/components/admin/AddAccommodationDialog';
 import { DeleteAccommodationDialog } from '@/components/admin/DeleteAccommodationDialog';
 import { EditResortForm } from '@/components/admin/EditResortForm';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+
 
 export default function ManageResortPage() {
   const params = useParams();
@@ -255,12 +263,14 @@ export default function ManageResortPage() {
         </main>
       </div>
 
-      <AddAccommodationDialog
-        isOpen={isAddAccommodationDialogOpen}
-        onOpenChange={setIsAddAccommodationDialogOpen}
-        onAccommodationAdded={() => setIsAddAccommodationDialogOpen(false)}
-        resortId={resortId}
-      />
+      {resortId && (
+        <AddAccommodationDialog
+          isOpen={isAddAccommodationDialogOpen}
+          onOpenChange={setIsAddAccommodationDialogOpen}
+          onAccommodationAdded={() => setIsAddAccommodationDialogOpen(false)}
+          resortId={resortId}
+        />
+      )}
       
       {accommodationToDelete && (
           <DeleteAccommodationDialog 
@@ -295,11 +305,3 @@ export default function ManageResortPage() {
     </>
   );
 }
-
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
