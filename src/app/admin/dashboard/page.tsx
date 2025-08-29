@@ -27,6 +27,11 @@ const contactIconMap: { [key: string]: React.ElementType } = {
 };
 
 function renderContactInfo(contact: { type: string, value: string }) {
+    // Defensive check to prevent crash if contact data is malformed
+    if (!contact || typeof contact.type !== 'string' || typeof contact.value !== 'string') {
+        return null; 
+    }
+
     const Icon = contactIconMap[contact.type.toLowerCase()] || Globe;
     let link = contact.value;
     if (contact.type === 'email') link = `mailto:${contact.value}`;
