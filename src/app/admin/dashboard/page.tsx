@@ -303,13 +303,23 @@ export default function AdminDashboardPage() {
                                 </div>
                                 <p className="text-muted-foreground line-clamp-3 pt-1">{business.description}</p>
                                 {business.contactInfo && business.contactInfo.length > 0 && (
-                                    <div className="space-y-1 pt-2">
+                                    <div className="space-y-2 pt-2">
                                         {business.contactInfo.map((contact, index) => (
-                                            <div key={index} className="flex items-center text-muted-foreground">
-                                                {contact.email && <><Mail className="w-4 h-4 mr-2" /> <a href={`mailto:${contact.email}`} className="hover:underline">{contact.email}</a></>}
-                                                {contact.phone && <><Phone className="w-4 h-4 mr-2" /> <a href={`tel:${contact.phone}`} className="hover:underline">{contact.phone}</a></>}
-                                                {/* Add other contact types here if needed */}
-                                            </div>
+                                          <div key={index} className="space-y-2">
+                                            {contact.email && (
+                                                <div className="flex items-center text-muted-foreground">
+                                                    <Mail className="w-4 h-4 mr-2 flex-shrink-0" />
+                                                    <a href={`mailto:${contact.email}`} className="hover:underline">{contact.email}</a>
+                                                </div>
+                                            )}
+                                            {contact.phone && (
+                                                <div className="flex items-center text-muted-foreground">
+                                                    <Phone className="w-4 h-4 mr-2 flex-shrink-0" />
+                                                    <a href={`tel:${contact.phone}`} className="hover:underline">{contact.phone}</a>
+                                                </div>
+                                            )}
+                                            {/* Add other contact types here if needed, each in its own div */}
+                                          </div>
                                         ))}
                                     </div>
                                 )}
@@ -355,3 +365,5 @@ export default function AdminDashboardPage() {
     </>
   );
 }
+
+    
