@@ -10,12 +10,41 @@ import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Resort, Business } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, Building, MapPin, Clock, Mail, Phone } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, Building, MapPin, Clock, Mail, Phone, MessageSquare, Facebook, Globe } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
 import { AddResortDialog } from '@/components/admin/AddResortDialog';
 import { AddBusinessDialog } from '@/components/admin/AddBusinessDialog';
+
+const contactIconMap: { [key: string]: React.ElementType } = {
+  email: Mail,
+  phone: Phone,
+  whatsapp: MessageSquare,
+  facebook: Facebook,
+  website: Globe,
+  coordinates: MapPin,
+};
+
+function renderContactInfo(contact: { type: string, value: string }) {
+    const Icon = contactIconMap[contact.type.toLowerCase()] || Globe;
+    let link = contact.value;
+    if (contact.type === 'email') link = `mailto:${contact.value}`;
+    else if (contact.type === 'phone' || contact.type === 'whatsapp') link = `tel:${contact.value}`;
+    else if (contact.type === 'facebook' && !contact.value.startsWith('http')) link = `https://facebook.com/${contact.value}`;
+    else if (contact.type === 'coordinates') link = `https://www.google.com/maps/search/?api=1&query=${contact.value}`;
+    else if (!contact.value.startsWith('http')) link = `https://${contact.value}`;
+
+
+    return (
+        <div key={contact.type} className="flex items-center text-muted-foreground">
+            <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
+            <a href={link} target="_blank" rel="noopener noreferrer" className="hover:underline break-all">
+                {contact.value}
+            </a>
+        </div>
+    );
+}
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -304,23 +333,7 @@ export default function AdminDashboardPage() {
                                 <p className="text-muted-foreground line-clamp-3 pt-1">{business.description}</p>
                                 {business.contactInfo && business.contactInfo.length > 0 && (
                                     <div className="space-y-2 pt-2">
-                                        {business.contactInfo.map((contact, index) => (
-                                          <div key={index} className="space-y-2">
-                                            {contact.email && (
-                                                <div className="flex items-center text-muted-foreground">
-                                                    <Mail className="w-4 h-4 mr-2 flex-shrink-0" />
-                                                    <a href={`mailto:${contact.email}`} className="hover:underline">{contact.email}</a>
-                                                </div>
-                                            )}
-                                            {contact.phone && (
-                                                <div className="flex items-center text-muted-foreground">
-                                                    <Phone className="w-4 h-4 mr-2 flex-shrink-0" />
-                                                    <a href={`tel:${contact.phone}`} className="hover:underline">{contact.phone}</a>
-                                                </div>
-                                            )}
-                                            {/* Add other contact types here if needed, each in its own div */}
-                                          </div>
-                                        ))}
+                                        {business.contactInfo.map(contact => renderContactInfo(contact))}
                                     </div>
                                 )}
                             </CardContent>
@@ -365,5 +378,3 @@ export default function AdminDashboardPage() {
     </>
   );
 }
-
-    

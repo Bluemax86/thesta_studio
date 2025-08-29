@@ -77,11 +77,8 @@ export interface Resort {
 }
 
 export interface BusinessContactInfo {
-    email?: string;
-    facebook?: string;
-    phone?: string;
-    whatsapp?: string;
-    coordinates?: string;
+    type: string; // e.g., "email", "phone", "whatsapp", "facebook", "coordinates"
+    value: string;
 }
 
 export interface Business {
