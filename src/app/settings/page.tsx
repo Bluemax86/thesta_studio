@@ -113,7 +113,7 @@ export default function SettingsPage() {
                                 Migrates data from the `businessTypes` collection to the `systemVariables` collection.
                             </p>
                         </div>
-                        <Button onClick={handleRunSeed} disabled={isSeeding}>
+                        <Button onClick={handleRunSeed} disabled>
                             {isSeeding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             {isSeeding ? 'Running...' : 'Run Script'}
                         </Button>
