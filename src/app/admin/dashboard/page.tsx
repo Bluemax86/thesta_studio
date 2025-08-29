@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile, Resort, Business } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, Building } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, Building, MapPin, Clock, Mail, Phone } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
@@ -287,10 +287,32 @@ export default function AdminDashboardPage() {
                             </div>
                             <CardHeader>
                                 <CardTitle>{business.name}</CardTitle>
-                                <CardDescription className="capitalize">{business.type.join(', ')} - {business.place}</CardDescription>
+                                <CardDescription className="capitalize pt-1">{business.type.join(', ')}</CardDescription>
                             </CardHeader>
-                            <CardContent className="flex-grow">
-                                <p className="text-sm text-muted-foreground line-clamp-3">{business.description}</p>
+                            <CardContent className="flex-grow space-y-3 text-sm">
+                                <div className="flex items-center text-muted-foreground">
+                                    <MapPin className="w-4 h-4 mr-2 flex-shrink-0" />
+                                    <span>{business.place}</span>
+                                    {business.hoursOfOperation && (
+                                        <>
+                                            <span className="mx-2">|</span>
+                                            <Clock className="w-4 h-4 mr-2 flex-shrink-0" />
+                                            <span>{business.hoursOfOperation.join(' - ')}</span>
+                                        </>
+                                    )}
+                                </div>
+                                <p className="text-muted-foreground line-clamp-3 pt-1">{business.description}</p>
+                                {business.contactInfo && business.contactInfo.length > 0 && (
+                                    <div className="space-y-1 pt-2">
+                                        {business.contactInfo.map((contact, index) => (
+                                            <div key={index} className="flex items-center text-muted-foreground">
+                                                {contact.email && <><Mail className="w-4 h-4 mr-2" /> <a href={`mailto:${contact.email}`} className="hover:underline">{contact.email}</a></>}
+                                                {contact.phone && <><Phone className="w-4 h-4 mr-2" /> <a href={`tel:${contact.phone}`} className="hover:underline">{contact.phone}</a></>}
+                                                {/* Add other contact types here if needed */}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </CardContent>
                              <CardFooter>
                                 <Button className="w-full" variant="outline">
