@@ -1,59 +1,11 @@
-
 rules_version = '2';
 
+// Cloud Storage for Firebase Rules
 service firebase.storage {
   match /b/{bucket}/o {
-    // USER PROFILES
-    // Allow users to read public profile images.
-    match /profile_images/{userId}/{allPaths=**} {
-      allow read: if true;
-    }
-    // Allow authenticated users to write to their own profile image path.
-    match /profile_images/{userId}/{fileName} {
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // RESORT LOGOS
-    // Allow public read access to resort logos.
-    match /resort_logos/{allPaths=**} {
-      allow read: if true;
-    }
-    // Allow admin owners to write (upload/update/delete) their own resort logo.
-    // Assumes logo is stored at resort_logos/{ownerId}/{fileName}
-    match /resort_logos/{ownerId}/{fileName} {
-      allow write: if request.auth != null && request.auth.token.role == 'admin'
-                   && request.auth.uid == ownerId;
-    }
-
-    // RESORT BANNERS
-    // Allow public read access to resort banners.
-    match /resort_banners/{allPaths=**} {
-      allow read: if true;
-    }
-    // Allow admin owners to write (upload/update/delete) their own resort banner.
-    // Assumes banner is stored at resort_banners/{ownerId}/{fileName}
-    match /resort_banners/{ownerId}/{fileName} {
-      allow write: if request.auth != null && request.auth.token.role == 'admin'
-                   && request.auth.uid == ownerId;
-    }
-
-    // ACCOMMODATION IMAGES
-    // Allow public read access to all accommodation images.
-    match /accommodations_images/{allPaths=**} {
-      allow read: if true;
-    }
-    // Allow admin owners to write to their own accommodation image paths.
-    // Path structure: accommodations_images/{ownerId}/{accommodationId or timestamp}/{fileName}
-    match /accommodations_images/{ownerId}/{subPath}/{fileName} {
-      allow write: if request.auth != null && request.auth.token.role == 'admin' 
-                   && request.auth.uid == ownerId;
-    }
-
-    // Default deny all other paths
     match /{allPaths=**} {
-      allow read, write: if false;
+      allow read: if true;
+      allow write: if request.auth != null;
     }
   }
 }
-
-    

@@ -1,31 +1,22 @@
 
 import {genkit} from 'genkit';
-import {googleAI} from '@genkit-ai/googleai';
+import {googleAI} from '@genkit-ai/google-genai';
 
-// Ensure Firebase app is initialized here if Genkit needs it directly,
-// though flows typically import from @/lib/firebase.
-
-const apiKey = process.env.GOOGLE_API_KEY;
-
-if (!apiKey) {
+// IMPORTANT: The GOOGLE_API_KEY must be set in your environment variables.
+// In production (Firebase Hosting), this should be configured as a secret.
+if (!process.env.GOOGLE_API_KEY) {
   console.warn(
-    `[Genkit Config] WARNING: GOOGLE_API_KEY environment variable is not set. ` +
-    'The Google AI plugin may not function correctly without it. ' +
-    'Please ensure it is defined in your .env file.'
+    'GOOGLE_API_KEY is not set. AI features will not work.'
   );
-} else {
-  console.log(`[Genkit Config] Using API key from GOOGLE_API_KEY to configure Google AI plugin.`);
 }
+
+export const geminiModel = 'googleai/gemini-2.5-flash';
+export const geminiModelTts = 'googleai/gemini-2.5-flash-preview-tts';
+export const veoModel = 'googleai/veo-2.0-generate-001';
 
 export const ai = genkit({
   plugins: [
-    googleAI({ apiKey: apiKey }), // Explicitly pass the API key
+    // The googleAI plugin is configured to use the API key from environment variables.
+    googleAI({ apiKey: process.env.GOOGLE_API_KEY }),
   ],
-  // model: 'googleai/gemini-pro', // Model can be specified per-prompt or globally
 });
-
-// The configureGenkit call and its default export have been removed
-// as it was causing a "configureGenkit is not a function" error.
-// The primary 'ai' instance above is self-contained with its plugin configuration.
-// Global settings like logLevel, if needed by Genkit CLI, might be configured
-// differently or in a genkit.config.ts file if required by specific Genkit tooling.

@@ -20,11 +20,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
-// It's good practice to close the dialog on successful login/signup.
-// We can achieve this by controlling the Dialog's open state from AuthButtons
-// or by passing an onLoginSuccess callback. For simplicity, let's assume
-// the dialog might be closed by its parent component if needed, or the user navigates away.
+import { Loader2, Eye, EyeOff } from "lucide-react";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -35,6 +31,7 @@ export function LoginForm({ onLoginSuccess }: { onLoginSuccess?: () => void }) {
   const { toast } = useToast();
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -57,12 +54,6 @@ export function LoginForm({ onLoginSuccess }: { onLoginSuccess?: () => void }) {
       if (onLoginSuccess) {
         onLoginSuccess(); // Call callback to handle dialog closing or other actions
       }
-      // Optionally, redirect based on role or to a specific page
-      // For now, we'll let the AppHeader manage redirection if the user state changes
-      // or the user can navigate manually. A common pattern is to push to dashboard.
-      // For simplicity, we are not fetching the role here to decide on redirect.
-      // The /admin/dashboard page itself handles role checking.
-      // router.push('/'); // Or a more specific page
     } catch (error) {
       const authError = error as AuthError;
       let errorMessage = "An unexpected error occurred. Please try again.";
@@ -116,9 +107,25 @@ export function LoginForm({ onLoginSuccess }: { onLoginSuccess?: () => void }) {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Password</FormLabel>
-              <FormControl>
-                <Input type="password" placeholder="••••••••" {...field} disabled={isLoading} />
-              </FormControl>
+              <div className="relative">
+                <FormControl>
+                  <Input 
+                    type={showPassword ? "text" : "password"} 
+                    placeholder="••••••••" 
+                    {...field} 
+                    disabled={isLoading}
+                    className="pr-10"
+                  />
+                </FormControl>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )}

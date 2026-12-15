@@ -5,17 +5,39 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { collection, query, where, onSnapshot, type Unsubscribe, orderBy, doc, getDoc } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Resort, Business } from '@/lib/types';
+import type { UserProfile, Business, HoursOfOperation } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, Building, MapPin, Clock, Mail, Phone, MessageSquare, Facebook, Globe } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, MapPin, Clock, Mail, Phone, MessageSquare, Facebook, Globe, Link2, Hourglass, Unlink, Trash2 } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
-import { AddResortDialog } from '@/components/admin/AddResortDialog';
-import { AddBusinessDialog } from '@/components/admin/AddBusinessDialog';
+import { format } from 'date-fns';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+import { buttonVariants } from '@/components/ui/button';
+
 
 const contactIconMap: { [key: string]: React.ElementType } = {
   email: Mail,
@@ -34,15 +56,23 @@ function renderContactInfo(contact: { type: string, value: string }) {
 
     const Icon = contactIconMap[contact.type.toLowerCase()] || Globe;
     let link = contact.value;
-    if (contact.type === 'email') link = `mailto:${contact.value}`;
-    else if (contact.type === 'phone' || contact.type === 'whatsapp') link = `tel:${contact.value}`;
-    else if (contact.type === 'facebook' && !contact.value.startsWith('http')) link = `https://facebook.com/${contact.value}`;
-    else if (contact.type === 'coordinates') link = `https://www.google.com/maps/search/?api=1&query=${contact.value}`;
-    else if (!contact.value.startsWith('http')) link = `https://${contact.value}`;
+    if (contact.type === 'email') {
+        link = `mailto:${contact.value}`;
+    } else if (contact.type === 'phone') {
+        link = `tel:${contact.value}`;
+    } else if (contact.type === 'whatsapp') {
+        link = `https://wa.me/${contact.value.replace(/[^0-9]/g, '')}`;
+    } else if (contact.type === 'facebook' && !contact.value.startsWith('http')) {
+        link = `https://facebook.com/${contact.value}`;
+    } else if (contact.type === 'coordinates') {
+        link = `https://www.google.com/maps/search/?api=1&query=${contact.value}`;
+    } else if (!contact.value.startsWith('http')) {
+        link = `https://${contact.value}`;
+    }
 
 
     return (
-        <div key={contact.type} className="flex items-center text-muted-foreground">
+        <div key={`${contact.type}-${contact.value}`} className="flex items-center text-muted-foreground">
             <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
             <a href={link} target="_blank" rel="noopener noreferrer" className="hover:underline break-all">
                 {contact.value}
@@ -51,18 +81,48 @@ function renderContactInfo(contact: { type: string, value: string }) {
     );
 }
 
+function formatHours(hours?: HoursOfOperation): string {
+    if (!hours) return 'Not available';
+
+    switch (hours.mode) {
+        case 'appointment': return 'By Appointment Only';
+        case 'open_door': return 'Open if door is open';
+        case 'variable': return 'Variable Hours';
+        case 'closed': return 'Closed';
+        case 'daily': {
+            const enabledDays = Object.entries(hours.days).filter(([, day]) => day.enabled);
+            if (enabledDays.length === 0) return 'Closed';
+
+            const firstEnabledDay = enabledDays[0][1];
+
+            const formatTime = (time: string) => {
+                const [h, m] = time.split(':');
+                const date = new Date();
+                date.setHours(parseInt(h, 10), parseInt(m, 10));
+                return format(date, 'h:mm a');
+            };
+            
+            return `${formatTime(firstEnabledDay.start)} - ${formatTime(firstEnabledDay.end)}`;
+        }
+        default: return 'Not available';
+    }
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { toast } = useToast();
 
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [resorts, setResorts] = useState<Resort[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isAddResortDialogOpen, setIsAddResortDialogOpen] = useState(false);
-  const [isAddBusinessDialogOpen, setIsAddBusinessDialogOpen] = useState(false);
+  const [isProcessing, setIsProcessing] = useState<string | null>(null);
+  
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogContent, setDialogContent] = useState<{ title: string; description: string; onConfirm: () => void; confirmText: string; isDestructive: boolean, businessName?: string } | null>(null);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState("");
+
 
   // Auth state listener
   useEffect(() => {
@@ -87,7 +147,6 @@ export default function AdminDashboardPage() {
       return;
     }
     
-    let unsubscribeResorts: Unsubscribe | undefined;
     let unsubscribeBusinesses: Unsubscribe | undefined;
 
     const fetchProfileAndData = async () => {
@@ -103,24 +162,6 @@ export default function AdminDashboardPage() {
 
           if (profileData.role === 'admin') {
             setError(null);
-            
-            // Set up real-time listener for resorts
-            const resortsColRef = collection(db, 'resorts');
-            const resortsQuery = query(resortsColRef, where('ownerId', '==', currentUser.uid), orderBy('name'));
-            
-            unsubscribeResorts = onSnapshot(resortsQuery, (querySnapshot) => {
-              const fetchedResorts = querySnapshot.docs.map(docSnap => ({
-                id: docSnap.id,
-                ...docSnap.data()
-              } as Resort));
-              setResorts(fetchedResorts);
-              setError(null);
-            }, (err) => {
-              console.error('[AdminDashboard] Error fetching resorts with onSnapshot:', err);
-              const fetchErrorMsg = err instanceof Error ? err.message : 'Failed to load resorts.';
-              setError(fetchErrorMsg);
-              toast({ title: "Error Loading Resorts", description: fetchErrorMsg, variant: "destructive" });
-            });
 
             // Set up real-time listener for businesses
             const businessesColRef = collection(db, 'businesses');
@@ -161,10 +202,60 @@ export default function AdminDashboardPage() {
     fetchProfileAndData();
 
     return () => {
-      if (unsubscribeResorts) unsubscribeResorts();
       if (unsubscribeBusinesses) unsubscribeBusinesses();
     };
   }, [currentUser, router, toast]);
+
+    const handleUnclaim = (business: Business) => {
+        setDialogContent({
+        title: `Unclaim "${business.name}"?`,
+        description: "This will return the business to the unassigned pool, and you will lose ownership. Are you sure?",
+        onConfirm: async () => {
+            setIsProcessing(business.id);
+            try {
+                const functions = getFunctions();
+                const unclaimBusinessFn = httpsCallable(functions, 'unclaimBusiness');
+                await unclaimBusinessFn({ businessId: business.id });
+                toast({ title: "Business Unclaimed", description: `"${business.name}" is now unassigned.` });
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "An unknown error occurred.";
+                toast({ title: "Unclaim Failed", description: errorMsg, variant: "destructive" });
+            } finally {
+                setIsProcessing(null);
+            }
+        },
+        confirmText: "Unclaim",
+        isDestructive: false,
+        });
+        setDialogOpen(true);
+    };
+
+    const handleDelete = (business: Business) => {
+        setDeleteConfirmationText("");
+        setDialogContent({
+        title: `Delete "${business.name}"?`,
+        description: "This action cannot be undone. This will permanently delete the business and all associated images from storage.",
+        onConfirm: async () => {
+            setIsProcessing(business.id);
+            try {
+                const functions = getFunctions();
+                const deleteBusinessFn = httpsCallable(functions, 'deleteBusiness');
+                await deleteBusinessFn({ businessId: business.id });
+                toast({ title: "Business Deleted", description: `"${business.name}" has been permanently removed.` });
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "An unknown error occurred.";
+                toast({ title: "Delete Failed", description: errorMsg, variant: "destructive" });
+            } finally {
+                setIsProcessing(null);
+            }
+        },
+        confirmText: "Delete Permanently",
+        isDestructive: true,
+        businessName: business.name,
+        });
+        setDialogOpen(true);
+    };
+
 
   if (isLoading) {
     return (
@@ -225,100 +316,50 @@ export default function AdminDashboardPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        {/* Resorts Section */}
-        <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-3xl font-bold">Resort Dashboard</h1>
-              <p className="text-muted-foreground">Manage your resorts and their accommodations.</p>
-            </div>
-            <Button onClick={() => setIsAddResortDialogOpen(true)} size="lg">
-              <PlusCircle className="mr-2 h-5 w-5" /> Add New Resort
-            </Button>
-        </div>
-        
-        {resorts.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-            {resorts.map((resort) => (
-              <Card key={resort.id} className="shadow-lg overflow-hidden flex flex-col">
-                <div className="relative w-full h-48 bg-muted">
-                    <Image
-                      src={resort.bannerImageUrl || "https://placehold.co/600x400.png"}
-                      alt={resort.name || "Resort banner"}
-                      fill
-                      style={{ objectFit: 'cover' }}
-                      data-ai-hint="resort landscape aerial"
-                      unoptimized={!!resort.bannerImageUrl?.includes('firebasestorage.googleapis.com')}
-                    />
+        {/* Businesses Section */}
+        <div>
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
+                <div>
+                  <h1 className="text-3xl font-bold">My Businesses</h1>
+                  <p className="text-muted-foreground">Manage your business listings.</p>
                 </div>
-                <CardHeader className="flex flex-row items-start gap-4">
-                    {resort.logoUrl && (
-                        <div className="relative w-16 h-16 rounded-md overflow-hidden flex-shrink-0 bg-white border-2 border-white/50 shadow-lg -mt-12 ml-2">
-                            <Image
-                            src={resort.logoUrl}
-                            alt={`${resort.name} logo`}
-                            fill
-                            style={{ objectFit: 'contain' }}
-                            unoptimized={!!resort.logoUrl?.includes('firebasestorage.googleapis.com')}
-                            />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full md:w-auto">
+                    {userProfile?.verified ? (
+                        <Button asChild size="lg" variant="default">
+                          <Link href="/admin/claim-business">
+                            <Link2 className="mr-2 h-5 w-5" /> Claim a Business
+                          </Link>
+                        </Button>
+                    ) : (
+                        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground bg-muted px-4 py-2 rounded-md">
+                           <Hourglass className="h-4 w-4" />
+                           <span>Your account is pending verification.</span>
                         </div>
                     )}
-                    <div className="flex-grow">
-                        <CardTitle className="text-xl">{resort.name}</CardTitle>
-                        <CardDescription>{resort.tagline}</CardDescription>
-                    </div>
-                </CardHeader>
-                <CardContent className="flex-grow">
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                    <Building className="w-4 h-4" />
-                    <span>{resort.numberOfUnits} Accommodations</span>
-                  </div>
-                </CardContent>
-                <CardFooter>
-                    <Link href={`/admin/manage-resort/${resort.id}`} passHref legacyBehavior>
-                        <Button className="w-full">
-                            <Edit className="mr-2 h-4 w-4" /> Manage Accommodations
-                        </Button>
-                    </Link>
-                </CardFooter>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-16 border-2 border-dashed rounded-lg mb-12">
-            <p className="text-xl text-muted-foreground">No resorts found for your account.</p>
-            <p className="text-sm text-muted-foreground mt-2">Click "Add New Resort" to get started.</p>
-             <Button onClick={() => setIsAddResortDialogOpen(true)} className="mt-6">
-              <PlusCircle className="mr-2 h-5 w-5" /> Add Your First Resort
-            </Button>
-          </div>
-        )}
-
-        {/* Businesses Section */}
-        <div className="border-t pt-8 mt-8">
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="text-3xl font-bold">My Businesses</h2>
-                  <p className="text-muted-foreground">Manage your other business listings.</p>
+                    <Button asChild size="lg" variant="custom" className="w-full sm:w-auto">
+                      <Link href="/admin/add-business">
+                        <PlusCircle className="mr-2 h-5 w-5" /> Add New Business
+                      </Link>
+                    </Button>
                 </div>
-                <Button onClick={() => setIsAddBusinessDialogOpen(true)} size="lg" variant="secondary">
-                  <PlusCircle className="mr-2 h-5 w-5" /> Add New Business
-                </Button>
             </div>
             
             {businesses.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {businesses.map((business) => (
                         <Card key={business.id} className="shadow-lg overflow-hidden flex flex-col">
-                            <div className="relative w-full h-48 bg-muted">
-                                <Image
-                                  src={(business.imageUrls && business.imageUrls.length > 0 && business.imageUrls[0].startsWith('http')) ? business.imageUrls[0] : "https://placehold.co/600x400.png"}
-                                  alt={business.name}
-                                  fill
-                                  style={{ objectFit: 'cover' }}
-                                  data-ai-hint="business exterior"
-                                  unoptimized={!!business.imageUrls?.[0]?.includes('firebasestorage.googleapis.com')}
-                                />
-                            </div>
+                           <div className="relative">
+                                <div className="relative w-full h-48 bg-muted">
+                                    <Image
+                                    src={(business.imageUrls && business.imageUrls.length > 0 && business.imageUrls[0].startsWith('http')) ? business.imageUrls[0] : "https://placehold.co/600x400.png"}
+                                    alt={business.name}
+                                    fill
+                                    style={{ objectFit: 'cover' }}
+                                    data-ai-hint="business exterior"
+                                    unoptimized={!!business.imageUrls?.[0]?.includes('firebasestorage.googleapis.com')}
+                                    />
+                                </div>
+                           </div>
                             <CardHeader>
                                 <CardTitle>{business.name}</CardTitle>
                                 <CardDescription className="capitalize pt-1">{business.type.join(', ')}</CardDescription>
@@ -326,25 +367,33 @@ export default function AdminDashboardPage() {
                             <CardContent className="flex-grow space-y-3 text-sm">
                                 <div className="flex items-center text-muted-foreground">
                                     <MapPin className="w-4 h-4 mr-2 flex-shrink-0" />
-                                    <span>{business.place}</span>
+                                    <span>{business.placeName}</span>
                                     {business.hoursOfOperation && (
                                         <>
                                             <span className="mx-2">|</span>
                                             <Clock className="w-4 h-4 mr-2 flex-shrink-0" />
-                                            <span>{business.hoursOfOperation.join(' - ')}</span>
+                                            <span>{formatHours(business.hoursOfOperation)}</span>
                                         </>
                                     )}
                                 </div>
                                 <p className="text-muted-foreground line-clamp-3 pt-1">{business.description}</p>
                                 {business.contactInfo && business.contactInfo.length > 0 && (
                                     <div className="space-y-2 pt-2">
-                                        {business.contactInfo.map(contact => renderContactInfo(contact))}
+                                        {business.contactInfo.map((contact) => renderContactInfo(contact))}
                                     </div>
                                 )}
                             </CardContent>
-                             <CardFooter>
-                                <Button className="w-full" variant="outline">
-                                    <Edit className="mr-2 h-4 w-4" /> Manage Business
+                             <CardFooter className="flex flex-col sm:flex-row items-center gap-2">
+                                <Button className="w-full" asChild>
+                                    <Link href={`/admin/manage-business/${business.id}`}>
+                                        <Edit className="mr-2 h-4 w-4" /> Manage
+                                    </Link>
+                                </Button>
+                                <Button className="w-full" variant="custom" onClick={() => handleUnclaim(business)} disabled={isProcessing === business.id}>
+                                    {isProcessing === business.id ? <Loader2 className="animate-spin"/> : <Unlink />}
+                                </Button>
+                                <Button className="w-full" variant="destructive" onClick={() => handleDelete(business)} disabled={isProcessing === business.id}>
+                                    {isProcessing === business.id ? <Loader2 className="animate-spin"/> : <Trash2 />}
                                 </Button>
                             </CardFooter>
                         </Card>
@@ -353,33 +402,58 @@ export default function AdminDashboardPage() {
             ) : (
                 <div className="text-center py-16 border-2 border-dashed rounded-lg">
                     <p className="text-xl text-muted-foreground">No businesses found for your account.</p>
-                    <p className="text-sm text-muted-foreground mt-2">Click "Add New Business" to get started.</p>
-                    <Button onClick={() => setIsAddBusinessDialogOpen(true)} className="mt-6" variant="secondary">
-                        <PlusCircle className="mr-2 h-5 w-5" /> Add Your First Business
-                    </Button>
+                    <p className="text-sm text-muted-foreground mt-2">Click "Add New Business" or "Claim a Business" to get started.</p>
                 </div>
             )}
         </div>
       </main>
     </div>
-    <AddResortDialog
-      isOpen={isAddResortDialogOpen}
-      onOpenChange={setIsAddResortDialogOpen}
-      onResortAdded={() => {
-        setIsAddResortDialogOpen(false);
-        toast({ title: "Resort Added!", description: "Your new resort is now ready to be managed." });
-      }}
-      currentUser={currentUser}
-    />
-    <AddBusinessDialog
-      isOpen={isAddBusinessDialogOpen}
-      onOpenChange={setIsAddBusinessDialogOpen}
-      onBusinessAdded={() => {
-        setIsAddBusinessDialogOpen(false);
-        toast({ title: "Business Added!", description: "Your new business listing is now live." });
-      }}
-      currentUser={currentUser}
-    />
+     {dialogContent && (
+      <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{dialogContent.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+                {dialogContent.description}
+                {dialogContent.isDestructive && (
+                     <>
+                        <br />
+                        To confirm, please type "<strong>delete</strong>" in the box below.
+                     </>
+                )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {dialogContent.isDestructive && (
+            <div className="py-2">
+                <Label htmlFor="delete-confirmation-input" className="sr-only">
+                    Type "delete" to confirm
+                </Label>
+                <Input
+                    id="delete-confirmation-input"
+                    value={deleteConfirmationText}
+                    onChange={(e) => setDeleteConfirmationText(e.target.value)}
+                    placeholder='Type "delete" here'
+                    className="mt-1"
+                    autoFocus
+                />
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setDialogOpen(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={dialogContent.onConfirm}
+              disabled={dialogContent.isDestructive && deleteConfirmationText.toLowerCase() !== 'delete'}
+              className={cn(
+                buttonVariants({ variant: dialogContent.isDestructive ? 'destructive' : 'default' }),
+                dialogContent.isDestructive && deleteConfirmationText.toLowerCase() !== 'delete' && "bg-destructive/50 cursor-not-allowed"
+              )}
+            >
+              {dialogContent.confirmText}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
     </>
   );
 }

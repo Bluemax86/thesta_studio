@@ -28,6 +28,10 @@
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
 
+    /* Add new variables for the special teal button */
+    --btn-custom-bg: 195 60% 45%;  /* A teal color */
+    --btn-custom-fg: 0 0% 100%;    /* White */
+
     --border: 174 72% 85%; /* Lighter Turquoise for borders */
     --input: 174 72% 92%; /* Very Light Turquoise for input backgrounds */
     --ring: 174 72% 56%; /* Turquoise for focus rings */

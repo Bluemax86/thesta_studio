@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Map Click Handler</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+    <style>
+        body, html, #map {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+            overflow: hidden; /* Prevent scrollbars */
+        }
+
+        .user-location-marker {
+            width: 20px;
+            height: 20px;
+            background-color: #4A90E2;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 8px rgba(74, 144, 226, 0.3);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(74, 144, 226, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(74, 144, 226, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(74, 144, 226, 0);
+            }
+        }
+
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const lat = parseFloat(params.get('lat')) || 17.9248;
+        const lng = parseFloat(params.get('lng')) || -87.9626;
+        const zoom = parseInt(params.get('zoom'), 10) || 15;
+        const isDisplayOnly = params.get('isDisplayOnly') === 'true';
+        const isMultiPin = params.get('isMultiPin') === 'true';
+
+        const map = L.map('map').setView([lat, lng], zoom);
+        
+        let tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 19,
+        }).addTo(map);
+
+        let currentMarkers = [];
+        let highlightedMarker = null;
+        let userLocationMarker = null;
+
+        function clearMarkers() {
+            currentMarkers.forEach(marker => map.removeLayer(marker));
+            currentMarkers = [];
+        }
+
+        function createColoredIcon(color = '#FF5733', style = 'pin') {
+            let markerHtml;
+            if (style === 'drop') {
+                markerHtml = `<svg viewBox="0 0 24 24" width="32" height="32" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" 
+                    fill="${color}" stroke="#fff" stroke-width="1"/>
+                </svg>`;
+            } else {
+                markerHtml = `<svg viewBox="0 0 16 16" width="32" height="32" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354z" 
+                    fill="${color}" stroke="#fff" stroke-width="0.5"/>
+                </svg>`;
+            }
+            return L.divIcon({
+                html: markerHtml,
+                className: '',
+                iconSize: [32, 32],
+                iconAnchor: [16, 32],
+                popupAnchor: [0, -32],
+            });
+        }
+        
+        function highlightMarker(businessId) {
+             if (highlightedMarker) {
+                 // Reset previous highlighted marker
+                 highlightedMarker.setIcon(createColoredIcon(highlightedMarker.options.originalColor, 'drop'));
+             }
+             const markerToHighlight = currentMarkers.find(m => m.options.businessId === businessId);
+             if (markerToHighlight) {
+                markerToHighlight.setIcon(createColoredIcon('#d4ae04'), 'pin'); // Accent color for highlight
+                highlightedMarker = markerToHighlight;
+             }
+        }
+        
+        /*
+        function highlightMarker(businessId) {
+            if (highlightedMarker) {
+                // Reset previous highlighted marker to original icon
+                highlightedMarker.setIcon(highlightedMarker.options.originalIcon);
+            }
+            const markerToHighlight = currentMarkers.find(m => m.options.businessId === businessId);
+            if (markerToHighlight) {
+                // Ensure original icon is stored
+                if (!markerToHighlight.options.originalIcon) {
+                    markerToHighlight.options.originalIcon = markerToHighlight.getIcon();
+                }
+                // Create highlighted icon with original color but new style (assume createColoredIcon exists)
+                const highlightedIcon = createColoredIcon(markerToHighlight.options.originalColor);
+                markerToHighlight.setIcon(highlightedIcon);
+                highlightedMarker = markerToHighlight;
+            }
+        }
+        */
+        if (isMultiPin) {
+             window.addEventListener('message', function(event) {
+                if (event.origin !== window.location.origin) return;
+
+                const { type, businesses, selectedBusinessId, businessId, lat: userLat, lng: userLng } = event.data;
+                if (type === 'setMarkers') {
+                    clearMarkers();
+                    if(businesses && businesses.length > 0) {
+                        businesses.forEach(business => {
+                            const coords = business.contactInfo?.find(c => c.type === 'coordinates')?.value;
+                            if (coords) {
+                                const [markerLat, markerLng] = coords.split(',').map(s => parseFloat(s.trim()));
+                                if (!isNaN(markerLat) && !isNaN(markerLng)) {
+                                    const pinColor = business.pinColor || '#FF5733';
+                                    const marker = L.marker([markerLat, markerLng], { 
+                                        icon: createColoredIcon(pinColor, 'drop'),
+                                        businessId: business.id,
+                                        originalColor: pinColor
+                                    }).addTo(map);
+
+                                    marker.on('click', () => {
+                                        window.parent.postMessage({ type: 'markerClick', businessId: business.id }, window.location.origin);
+                                    });
+                                    currentMarkers.push(marker);
+                                }
+                            }
+                        });
+                        // After setting all markers, highlight the selected one if it exists
+                        if (selectedBusinessId) {
+                            highlightMarker(selectedBusinessId);
+                        }
+                    }
+                } else if (type === 'highlightMarker') {
+                    highlightMarker(businessId);
+                } else if (type === 'showUserLocation' && userLat !== undefined && userLng !== undefined) {
+                    if (userLocationMarker) {
+                        map.removeLayer(userLocationMarker);
+                    }
+                    const userIcon = L.divIcon({ className: 'user-location-marker' });
+                    userLocationMarker = L.marker([userLat, userLng], { icon: userIcon }).addTo(map);
+                    map.setView([userLat, userLng], 16);
+                }
+            });
+
+        } else if (!isDisplayOnly) {
+            let singleMarker = L.marker([lat, lng]).addTo(map);
+            
+            map.on('click', function(e) {
+                const { lat, lng } = e.latlng;
+                singleMarker.setLatLng(e.latlng);
+                window.parent.postMessage({ type: 'mapClick', lat, lng }, window.location.origin);
+            });
+
+            window.addEventListener('message', function(event) {
+                if (event.origin !== window.location.origin) return;
+                const { type, lat, lng } = event.data;
+                if (type === 'setCenter') {
+                    map.setView([lat, lng]);
+                    singleMarker.setLatLng([lat, lng]);
+                }
+            });
+
+        } else { // isDisplayOnly = true, single pin
+            const pinColor = params.get('pinColor') || '#FF5733';
+            L.marker([lat, lng], { icon: createColoredIcon(pinColor, 'drop') }).addTo(map);
+        }
+
+        // Inform the parent window that the map is ready
+        window.parent.postMessage({ type: 'mapReady' }, window.location.origin);
+
+    </script>
+</body>
+</html>

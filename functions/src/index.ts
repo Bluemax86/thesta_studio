@@ -1,29 +1,132 @@
 
-/**
- * Import function triggers from their respective submodules:
- *
- * import {onCall} from "firebase-functions/v2/https";
- * import {onDocumentWritten} from "firebase-functions/v2/firestore";
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
-
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentWritten, onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import type { FirestoreEvent, Change, DocumentSnapshot } from "firebase-functions/v2/firestore";
+import type { CallableRequest } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 
+// Export business functions
+export { unclaimBusiness, deleteBusiness, deleteBusinessVideo, updateBusinessTypeInBusinesses } from "./business";
+
+// Export Firestore `mail` collection sender (replaces Trigger Email Firebase Extension)
+export { sendQueuedMail } from "./mail";
+
+
 // Initialize the Firebase Admin SDK.
-// This will automatically use the Firebase project's service account
-// when deployed to Firebase, provided the Cloud Functions service account
-// has the necessary permissions.
 if (admin.apps.length === 0) {
   admin.initializeApp();
 }
 
 /**
+ * Callable function to send a comment email to the superuser.
+ */
+export const sendCommentEmail = onCall({ cors: true }, async (request: CallableRequest) => {
+    const { name, comment } = request.data;
+
+    if (!name || !comment) {
+      throw new HttpsError('invalid-argument', 'The function must be called with "name" and "comment".');
+    }
+
+    try {
+      const superuserQuery = admin.firestore().collection('profiles').where('role', '==', 'superuser').limit(1);
+      const superuserSnapshot = await superuserQuery.get();
+
+      if (superuserSnapshot.empty) {
+        throw new HttpsError('failed-precondition', 'No superuser recipient configured.');
+      }
+      const superuserProfile = superuserSnapshot.docs[0].data();
+      const superuserEmail = superuserProfile.email;
+
+      if (!superuserEmail) {
+        throw new HttpsError('failed-precondition', 'Superuser does not have an email address.');
+      }
+
+      const mailRef = admin.firestore().collection('mail').doc();
+      await mailRef.set({
+        to: [superuserEmail],
+        message: {
+          subject: `New Comment from ${name}`,
+          html: `<p>A new comment has been submitted on the website.</p><p><strong>From:</strong> ${name}</p><hr><p><strong>Comment:</strong></p><p style="white-space: pre-wrap;">${comment}</p>`,
+        },
+      });
+
+      console.log(`Comment email created successfully. From: '${name}'. Sent to ${superuserEmail}.`);
+      return { success: true, message: "Comment sent successfully." };
+
+    } catch (error) {
+      console.error("Error creating email for comment:", error);
+      if (error instanceof HttpsError) {
+        throw error;
+      }
+      throw new HttpsError('internal', 'An unexpected error occurred while sending the comment.');
+    }
+});
+
+
+/**
+ * Sends an email to a superuser when a new business claim request is created.
+ * This function is triggered by the creation of a document in the `toBeClaimed` collection.
+ */
+export const notifySuperuserOnClaimRequest = onDocumentCreated("toBeClaimed/{claimId}", async (event) => {
+  const claimData = event.data?.data();
+
+  if (!claimData) {
+    console.log("No data associated with the event. Exiting function.");
+    return null;
+  }
+
+  const { businessName, userEmail } = claimData;
+
+  try {
+    // 1. Find a superuser to email
+    const superuserQuery = admin.firestore().collection('profiles').where('role', '==', 'superuser').limit(1);
+    const superuserSnapshot = await superuserQuery.get();
+
+    if (superuserSnapshot.empty) {
+      console.error("No superuser found to send notification email to. Aborting.");
+      return null;
+    }
+    const superuserProfile = superuserSnapshot.docs[0].data();
+    const superuserEmail = superuserProfile.email;
+
+    if (!superuserEmail) {
+        console.error(`Superuser ${superuserSnapshot.docs[0].id} does not have an email address. Aborting.`);
+        return null;
+    }
+
+    // 2. Create the email document in the 'mail' collection
+    const mailRef = admin.firestore().collection('mail').doc();
+    await mailRef.set({
+      to: [superuserEmail],
+      message: {
+        subject: `New Business Claim Request: ${businessName}`,
+        html: `
+          <p>A new business claim request has been submitted.</p>
+          <ul>
+            <li><strong>Business Name:</strong> ${businessName}</li>
+            <li><strong>Requested by:</strong> ${userEmail}</li>
+          </ul>
+          <p>Please log in to the superuser dashboard to review and approve or reject this request.</p>
+        `,
+      },
+    });
+
+    console.log(`Email notification created successfully for claim on '${businessName}'. Sent to ${superuserEmail}.`);
+    return { success: true };
+
+  } catch (error) {
+    console.error("Error creating email for claim request:", error);
+    // We don't throw an HttpsError here as it's not a callable function, but logging the error is crucial.
+    return { success: false, error: (error as Error).message };
+  }
+});
+
+
+/**
  * Sets a custom user claim for 'role' whenever a user's profile document
  * in Firestore is created or updated using v2 syntax.
  */
-export const setUserRoleClaimOnProfileUpdate = onDocumentWritten("profiles/{userId}", async (event) => {
+export const setUserRoleClaimOnProfileUpdate = onDocumentWritten("profiles/{userId}", async (event: FirestoreEvent<Change<DocumentSnapshot> | undefined, { userId: string }>) => {
   const userId = event.params.userId;
   const newProfileSnapshot = event.data?.after;
   const oldProfileSnapshot = event.data?.before;
@@ -54,8 +157,6 @@ export const setUserRoleClaimOnProfileUpdate = onDocumentWritten("profiles/{user
       console.log(`User ${userId}: Setting custom claim 'role: ${newRole}'. Old role: '${oldRole || "none"}'.`);
       await admin.auth().setCustomUserClaims(userId, { ...currentClaims, role: newRole });
       console.log(`User ${userId}: Successfully set 'role: ${newRole}' claim.`);
-      // Note: For the new claim to take effect immediately on the client,
-      // the user might need to re-authenticate or their ID token refreshed.
     } catch (error) {
       console.error(`User ${userId}: Error setting custom claims for role '${newRole}':`, error);
     }
@@ -77,11 +178,37 @@ export const setUserRoleClaimOnProfileUpdate = onDocumentWritten("profiles/{user
   return null;
 });
 
-// Example of another function (not used by current app logic but for illustration):
-// export const helloWorld = functions.https.onRequest((request, response) => {
-//   functions.logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+/**
+ * Records a click event for a business in the `businessAnalytics` collection.
+ */
+export const recordBusinessClick = onCall({ cors: true }, async (request: CallableRequest) => {
+  const { businessId, businessName, placeId, placeName, clickedFrom } = request.data;
+  const userId = request.auth?.uid; // This will be undefined for unauthenticated users
 
-// You would need to deploy this function using the Firebase CLI:
-// firebase deploy --only functions
+  if (!businessId || !businessName || !placeId || !placeName || !clickedFrom) {
+    throw new HttpsError('invalid-argument', 'Missing required data fields.');
+  }
+
+  // Allow clicks to be recorded even from unauthenticated users
+  if (!userId) {
+    console.log("Recording anonymous click.");
+  }
+
+  try {
+    const analyticsRef = admin.firestore().collection('businessAnalytics');
+    await analyticsRef.add({
+      businessId,
+      businessName,
+      placeId,
+      placeName,
+      clickedFrom, // 'map', 'card', or 'list'
+      userId: userId || null, // Store null if user is not logged in
+      clickedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return { success: true, message: 'Click recorded successfully.' };
+  } catch (error) {
+    console.error('Error recording business click:', error);
+    throw new HttpsError('internal', 'An error occurred while recording the click.');
+  }
+});

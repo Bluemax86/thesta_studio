@@ -22,14 +22,14 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
-import type { UserProfile } from "@/lib/types"; // Updated import alias for clarity
+import type { UserProfile } from "@/lib/types";
 
 const formSchema = z.object({
   fullName: z.string().min(2, {message: "Full name must be at least 2 characters."}),
   email: z.string().email({ message: "Invalid email address." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters." }),
   confirmPassword: z.string(),
-  role: z.enum(["customer", "admin"], { required_error: "You must select a role." }),
+  role: z.enum(["customer", "admin"], { required_error: "You must select an account type." }),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
@@ -55,16 +55,18 @@ export function SignupForm() {
       const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
 
-      // Prepare user profile data, omitting createdAt as it's set by serverTimestamp
-      // Type assertion needed if we Omit, or ensure UserProfile type directly matches
-      const userProfileData: Omit<UserProfile, 'createdAt'> = {
+      // New admins are not verified by default, customers are.
+      const isVerified = values.role === 'customer';
+
+      const userProfileData: Omit<UserProfile, 'createdAt' | 'role'> & { role: 'customer' | 'admin' } = {
         uid: user.uid,
-        email: user.email, // user.email can be null, ensure UserProfile type allows this
+        email: user.email,
         fullName: values.fullName,
         role: values.role,
+        verified: isVerified,
+        tier: 'standard',
       };
 
-      // Firestore recommends using serverTimestamp for consistency across clients
       await setDoc(doc(db, "profiles", user.uid), {
         ...userProfileData,
         createdAt: serverTimestamp(),
@@ -72,10 +74,10 @@ export function SignupForm() {
 
       toast({
         title: "Account Created!",
-        description: "You have successfully signed up.",
+        description: values.role === 'admin' 
+          ? "Your business account is pending verification. You will be notified upon approval."
+          : "You have successfully signed up.",
       });
-      // Optionally, close the dialog or redirect the user here
-      // form.reset(); // Reset form on success
 
     } catch (error) {
       const authError = error as AuthError;
@@ -85,14 +87,13 @@ export function SignupForm() {
       } else if (authError.code === "auth/weak-password") {
         errorMessage = "The password is too weak. Please choose a stronger password.";
       } else if (authError.message) {
-        // Check if it's a Firestore permission error
         if (error instanceof Error && (error.message.includes('PERMISSION_DENIED') || error.message.includes('Missing or insufficient permissions'))) {
             errorMessage = `Firestore permission denied when creating profile. Please check Firestore rules. Original: ${authError.message}`;
         } else {
             errorMessage = authError.message;
         }
       }
-      console.error("Signup error:", error); // Log the full error object
+      console.error("Signup error:", error);
       toast({
         title: "Sign Up Failed",
         description: errorMessage,
@@ -168,7 +169,7 @@ export function SignupForm() {
                 <RadioGroup
                   onValueChange={field.onChange}
                   defaultValue={field.value}
-                  className="flex flex-col space-y-1"
+                  className="flex space-x-4"
                   disabled={isLoading}
                 >
                   <FormItem className="flex items-center space-x-3 space-y-0">
@@ -184,7 +185,7 @@ export function SignupForm() {
                       <RadioGroupItem value="admin" />
                     </FormControl>
                     <FormLabel className="font-normal">
-                      Administrator
+                      Business Owner
                     </FormLabel>
                   </FormItem>
                 </RadioGroup>
@@ -201,4 +202,3 @@ export function SignupForm() {
     </Form>
   );
 }
-

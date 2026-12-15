@@ -1,82 +1,65 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check for admin role from the user's auth token claim
+    // Helper functions for auth checks
+    function isSuperuser() {
+      return request.auth.token.role == 'superuser';
+    }
+
     function isAdmin() {
       return request.auth.token.role == 'admin';
     }
 
-    // Rules for User Profiles
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // Profiles can be read by any authenticated user, but only the owner or a superuser can write/update.
     match /profiles/{userId} {
-      // Admins can read/write any profile
-      // Users can only read/write their own profile
-      allow read, write: if isAdmin() || request.auth.uid == userId;
-    }
-
-    // Rules for Resorts
-    match /resorts/{resortId} {
-      // Public can read resort info
-      allow read: if true;
-      // Only the admin who owns it can create, update, or delete it
-      allow write: if isAdmin() && request.auth.uid == request.resource.data.ownerId;
-    }
-
-    // Rules for Accommodations
-    match /accommodations/{accommodationId} {
-        // Public can read accommodation info
-        allow read: if true;
-        // Only the admin owner can write (create, update, delete)
-        allow write: if isAdmin() && request.auth.uid == request.resource.data.ownerId;
+      allow read: if request.auth != null;
+      allow write: if isOwner(userId) || isSuperuser();
     }
     
-    // Rules for Business Listings
-    match /businesses/{businessId} {
-        // Public can read business info
-        allow read: if true;
-        // Only the admin owner can write
-        allow write: if isAdmin() && request.auth.uid == request.resource.data.ownerId;
+    match /businessAnalytics/{analyticsId} {
+      // Superusers can read analytics data
+      allow read: if request.auth != null && isSuperuser();
+      // No client should be able to write to analytics directly. This is done by the cloud function.
+      allow write: if false;
     }
 
-    // Rules for Availability
-    match /availability/{availabilityId} {
-      // Public can read availability
-      allow read: if true;
-      // Only the admin owner can write
-      allow write: if isAdmin() && request.auth.uid == request.resource.data.ownerId;
-    }
-
-    // Rules for Price Overrides
-    match /priceOverrides/{overrideId} {
-        // Public can read price overrides
-        allow read: if true;
-        // Only the admin owner can write
-        allow write: if isAdmin() && request.auth.uid == request.resource.data.ownerId;
-    }
-
-    // Rules for Business Types (used for seeding script)
-    match /businessTypes/{typeId} {
-        // Admins can read all business types
-        allow read: if isAdmin();
-        // Disallow client-side writes for safety, should be managed in console
-        allow write: if false; 
-    }
-    
-    // Rules for System Variables (used for seeding script)
-    match /systemVariables/{variableId} {
-        // Public can read system variables
-        allow read: if true;
-        // Only admins can write (for the seeder script)
-        allow write: if isAdmin();
-    }
-    
-    // Rules for general "places" data
+    // Places can be read by anyone, but only written by a superuser.
     match /places/{placeId} {
-        allow read: if true;
-        allow write: if isAdmin(); // Only admins can add/edit destinations
+      allow read: if true;
+      allow write: if isSuperuser();
     }
 
+    // Businesses can be read by anyone.
+    // Creation is allowed by admins/superusers.
+    // Updates are allowed by the owner or a superuser (for reassignment).
+    match /businesses/{businessId} {
+      allow read: if true;
+      allow create: if isAdmin() || isSuperuser();
+      // Only the owner or a superuser can update. Superuser needs this to reassign an owner.
+      allow update: if (isAdmin() && resource.data.ownerId == request.auth.uid) || isSuperuser();
+      allow delete: if (isAdmin() && resource.data.ownerId == request.auth.uid) || isSuperuser();
+    }
+    
+    // Creation is allowed by admins/superusers.
+    // Updates are allowed by the superuser (for reassignment).
+    match /toBeClaimed/{claimId} {
+      allow read: if isAdmin() || isSuperuser();
+      allow create: if isAdmin() || isSuperuser();
+      // Only a Superuser can maintain a business to be claimed
+      allow update: if isSuperuser();
+      allow delete: if isSuperuser();
+    }
+
+    // System variables can only be written by a superuser.
+    match /systemVariables/{docId} {
+      allow read: if true;
+      allow write: if isSuperuser();
+    }
   }
 }

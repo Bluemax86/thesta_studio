@@ -7,13 +7,13 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile } from '@/lib/types';
-import { seedBusinessTypesToSystemVariables } from '@/scripts/seed-system-variables';
-import { useToast } from '@/hooks/use-toast';
+import { useToast } from "@/hooks/use-toast";
 
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { BusinessTypeManager } from '@/components/superuser/BusinessTypeManager';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -22,7 +22,6 @@ export default function SettingsPage() {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSeeding, setIsSeeding] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -32,8 +31,8 @@ export default function SettingsPage() {
         if (profileDoc.exists()) {
           const profileData = profileDoc.data() as UserProfile;
           setUserProfile(profileData);
-          if (profileData.role !== 'admin') {
-            toast({ title: 'Access Denied', description: 'You must be an admin to view settings.', variant: 'destructive' });
+          if (profileData.role !== 'superuser') {
+            toast({ title: 'Access Denied', description: 'You must be a superuser to view settings.', variant: 'destructive' });
             router.push('/');
           }
         } else {
@@ -48,20 +47,6 @@ export default function SettingsPage() {
     return () => unsubscribe();
   }, [router, toast]);
 
-  const handleRunSeed = async () => {
-    setIsSeeding(true);
-    toast({ title: 'Starting Seeder Script...', description: 'Please wait, this may take a moment.' });
-    try {
-      await seedBusinessTypesToSystemVariables();
-      toast({ title: 'Success!', description: 'Business types have been seeded to system variables.', variant: 'default' });
-    } catch (error) {
-      console.error('Seeding script failed:', error);
-      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-      toast({ title: 'Seeding Failed', description: errorMessage, variant: 'destructive' });
-    } finally {
-      setIsSeeding(false);
-    }
-  };
 
   if (isLoading || !userProfile) {
     return (
@@ -74,7 +59,7 @@ export default function SettingsPage() {
     );
   }
   
-  if (userProfile.role !== 'admin') {
+  if (userProfile.role !== 'superuser') {
      return (
        <div className="flex flex-col min-h-screen">
         <AppHeader />
@@ -95,31 +80,11 @@ export default function SettingsPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <AppHeader />
       <main className="flex-grow container mx-auto px-4 py-8">
-        <div className="max-w-2xl mx-auto">
-            <h1 className="text-3xl font-bold mb-6">System Settings</h1>
+        <div className="max-w-6xl mx-auto space-y-8">
+            <h1 className="text-3xl font-bold">System Settings</h1>
             
-            <Card>
-                <CardHeader>
-                    <CardTitle>Data Seeding Scripts</CardTitle>
-                    <CardDescription>
-                        Run one-time scripts to populate or update system data. Use with caution.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h3 className="font-semibold">Business Types to System Variables</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Migrates data from the `businessTypes` collection to the `systemVariables` collection.
-                            </p>
-                        </div>
-                        <Button onClick={handleRunSeed} disabled>
-                            {isSeeding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {isSeeding ? 'Running...' : 'Run Script'}
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
+            <BusinessTypeManager />
+
         </div>
       </main>
     </div>

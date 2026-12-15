@@ -1,0 +1,34 @@
+# Antigravity Rules for 'thesta'
+
+## Project Overview
+- **Type**: Next.js 14 (App Router) + Firebase (Functions v2, Firestore, Storage).
+- **Setup**: Downloaded from Firebase Studio; uses a single production-ready environment.
+- **Workflow**: Local development in the IDE, manual deployment via Firebase CLI.
+
+## Rules & Security
+- **Cloud Firestore**: Database rules are located in `firestore.rules`. Always refer to this file when adding new data models or composite queries.
+- **Cloud Storage**: Storage rules are located in `storage.rules`. Used for business images and videos.
+- **Configuration**: `firebase.json` is configured for Legacy Hosting with `source: "."`. It must correctly map both `firestore` and `storage` products.
+
+## Deployment
+- Always use the following root `package.json` scripts:
+  - `npm run deploy`: Full project deployment.
+  - `npm run deploy:hosting`: Next.js frontend only.
+  - `npm run deploy:functions`: Firebase Cloud Functions only.
+
+## Business Domain & Roles
+- **Places**: Regions (e.g., islands or cities) containing various businesses and attractions.
+- **Businesses**: The core entity. Must be in the database to be discoverable in the app.
+- **User Roles**:
+    - **System Admin (`superuser`)**: Has full access to maintain all data (businesses, places, types, etc.) to ensure data quality without relying solely on owners.
+    - **Business Owners (`admin`)**: Can maintain their own business information and managed offerings (accommodations, resorts).
+    - **End Users**: Use the app to find and explore businesses/attractions in various places.
+
+## Upcoming Features
+- **Booking Management**: A system for businesses like hotels and Airbnbs to manage their own bookings (referenced in code as `accommodations`, `availability`, and `priceOverrides`).
+
+## Tech Stack specifics
+- **UI**: Tailwind CSS + Shadcn UI (components are in `src/components/ui`).
+- **AI**: Genkit AI for specialized backend functions.
+- **State**: React Query + Firebase SDK.
+- **Logic**: Source code is primarily in `src/` (Next.js) and `functions/src/` (Cloud Functions).

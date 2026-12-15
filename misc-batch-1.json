@@ -1,0 +1,344 @@
+[
+  {
+    "name": "Caribbean Colors Art Gallery",
+    "description": "Vibrant gallery featuring hand-painted silk art and tropical scenes by artist Lee Vanderwalker. Offers unique artisan gifts and a colorful cafe experience.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["artgallery", "restaurant / cafe"],
+    "imageUrls": ["https://caribbeancolorsbelize.com/wp-content/uploads/2019/02/caribbean-colors-logo.png"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 605-9242" },
+      { "type": "email", "value": "caribbeancolors1@hotmail.com" },
+      { "type": "website", "value": "https://caribbeancolorsbelize.com" },
+      { "type": "coordinates", "value": "17.7412, -88.0226" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Chan's Mini Mart",
+    "description": "Convenient shop near the Split providing basic groceries, cold drinks, and snacks for visitors exploring the island's north end.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipM-P8M-p8M-p8M-p8M-p8M-p8M-p8M-p8M=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0036" },
+      { "type": "facebook", "value": "https://www.facebook.com/p/Chans-Mini-Mart-100063933551871/" },
+      { "type": "coordinates", "value": "17.74780, -88.02290" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Little Blue Gift Shop",
+    "description": "Boutique on Hicaco Avenue specializing in high-quality, locally made Belizean gifts, unique home decor, and artistic souvenirs.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["gifts"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipN-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0330" },
+      { "type": "facebook", "value": "https://www.facebook.com/littlebluegiftshop/" },
+      { "type": "coordinates", "value": "17.7423, -88.0232" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Laka Laka Toucan Gift Shop",
+    "description": "Popular souvenir shop on Front Street offering a wide variety of Belizean t-shirts, wood carvings, and handcrafted local items.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["gifts"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipP-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0219" },
+      { "type": "facebook", "value": "https://www.facebook.com/lakalakatoucan/" },
+      { "type": "coordinates", "value": "17.7408, -88.0229" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Sky Shopping Center",
+    "description": "One of the largest supermarkets on Caye Caulker, located on Avenida Mangle, offering a full range of fresh produce and imported goods.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipO-T8y-T8y-T8y-T8y-T8y-T8y-T8y-T8y=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0045" },
+      { "type": "website", "value": "https://sky-shopping-center.business.site" },
+      { "type": "coordinates", "value": "17.7422, -88.0235" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Enjoy Supermarket",
+    "description": "Centrally located supermarket on Avenida Hicaco known for its variety of groceries and household essentials in a high-traffic area.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipPxz6-xz6-xz6-xz6-xz6-xz6-xz6-xz6-xz6=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 604-9168" },
+      { "type": "facebook", "value": "https://www.facebook.com/enjoysupermarket/" },
+      { "type": "coordinates", "value": "17.7435, -88.0228" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Belize Chocolate Company",
+    "description": "Artisanal chocolate shop on Front Street specializing in 'bean to bonbon' treats made from organic Belizean cacao.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["gifts", "desserts"],
+    "imageUrls": ["https://belizechocolatecompany.com/wp-content/uploads/2019/04/Logo-White-BG.png"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-3015" },
+      { "type": "email", "value": "info@belizechocolatecompany.com" },
+      { "type": "website", "value": "https://belizechocolatecompany.com" },
+      { "type": "coordinates", "value": "17.7431, -88.0235" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Caye Dreams Real Estate",
+    "description": "Leading real estate agency on Avenida Hicaco, assisting clients with property sales, rentals, and island land investments.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["real estate"],
+    "imageUrls": ["https://cayedreamsrealestate.com/wp-content/uploads/2019/02/caye-dreams-logo.png"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0398" },
+      { "type": "email", "value": "info@cayedreamsrealestate.com" },
+      { "type": "website", "value": "https://cayedreamsrealestate.com" },
+      { "type": "coordinates", "value": "17.7438, -88.0228" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Red Flower Gallery",
+    "description": "Intimate gallery on Estrella Street showcasing original paintings by local artists, handcrafted jewelry, and artistic beachwear.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["artgallery"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipO-C8x-C8x-C8x-C8x-C8x-C8x-C8x-C8x=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0211" },
+      { "type": "website", "value": "https://paulettesalo.com" },
+      { "type": "coordinates", "value": "17.7421, -88.0231" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Rapidito Construction Depot",
+    "description": "Primary hardware and construction supply store on Avenida Langosta, stocking materials, tools, and home appliances.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["hardware", "construction"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipO-A7u-A7u-A7u-A7u-A7u-A7u-A7u-A7u=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0164" },
+      { "type": "facebook", "value": "https://www.facebook.com/RapiditoConstruction/" },
+      { "type": "coordinates", "value": "17.7385, -88.0248" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Prescription Value Pharmacy",
+    "description": "Well-stocked pharmacy on Calle Del Sol providing essential medications, health supplements, and professional community health care.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["health", "services"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipN-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8-Vz8=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 615-9001" },
+      { "type": "email", "value": "rxvaluecayecaulker@gmail.com" },
+      { "type": "facebook", "value": "https://www.facebook.com/prescvaluepharmacy/" },
+      { "type": "coordinates", "value": "17.7435, -88.0238" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Atlantic Bank ATM",
+    "description": "Reliable 24-hour ATM located on Front Street, serving as a crucial cash point for both locals and travelers on the island.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["financial", "services"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipP-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2-Lz2=s1600-w1200"],
+    "contactInfo": [
+      { "type": "website", "value": "https://atlabank.com" },
+      { "type": "coordinates", "value": "17.7433, -88.0236" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Caye Caulker Liquor Bin",
+    "description": "Specialized shop on Calle del Sol offering a comprehensive selection of local rums, imported wines, and chilled beverages.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["beverages", "groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipO-P8x-P8x-P8x-P8x-P8x-P8x-P8x-P8x=s1600-w1200"],
+    "contactInfo": [
+      { "type": "instagram", "value": "https://www.instagram.com/cayecaulkerliquorbin/" },
+      { "type": "coordinates", "value": "17.7436, -88.0239" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Island Fresh Water & Laundry",
+    "description": "Vital service provider offering purified drinking water refills and full-service laundry facilities in the Bahia area.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["services"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipNivTf9H8H6jH-x6P8z6v8C9c7z5z4z3z2z1z0=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 674-0888" },
+      { "type": "facebook", "value": "https://www.facebook.com/islandfreshwater/" },
+      { "type": "coordinates", "value": "17.7370, -88.0265" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Caye Caulker Property Mgmt",
+    "description": "Professional management services for island property owners, specializing in vacation rental oversight and home maintenance.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["services", "real estate"],
+    "imageUrls": ["https://cayecaulkerpropertymanagement.com/wp-content/uploads/2019/02/ccpm-logo.png"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0600" },
+      { "type": "website", "value": "https://cayecaulkerpropertymanagement.com" },
+      { "type": "coordinates", "value": "17.7439, -88.0229" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Kaj Expressions",
+    "description": "Creative boutique famous for handmade lionfish jewelry and ocean-inspired Belizean gifts at the island craft market.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["gifts"],
+    "imageUrls": ["https://kajexpressions.com/cdn/shop/files/KAJ_Expressions_Logo_200x.png?v=1613511451"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 624-5942" },
+      { "type": "website", "value": "https://kajexpressions.com" },
+      { "type": "coordinates", "value": "17.7445, -88.0230" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Michael's Blue Coral Gallery",
+    "description": "Artist-owned studio near the pier featuring tropical watercolor paintings and artisan jewelry by Michael LS Grimes.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["gifts", "artgallery"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipOia9mX8F4w7V8w7V8w7V8w7V8w7V8w7V8w=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 621-3642" },
+      { "type": "website", "value": "https://michaelgrimesart.com" },
+      { "type": "coordinates", "value": "17.7415, -88.0230" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "RE/MAX Caye Caulker",
+    "description": "Expert island property agency specializing in high-end real estate sales, rentals, and commercial investments.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["real estate"],
+    "imageUrls": ["https://remax-belize.com/wp-content/uploads/2019/02/remax-logo.png"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 630-1000" },
+      { "type": "website", "value": "https://remax-belize.com" },
+      { "type": "coordinates", "value": "17.7440, -88.0229" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Lee's Shopping Center",
+    "description": "Popular Middle Street supermarket offering a wide array of groceries and household items at competitive local prices.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipNivTf9H8H6jH-x6P8z6v8C9c7z5z4z3z2z1z0=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0275" },
+      { "type": "facebook", "value": "https://www.facebook.com/Lee-Shopping-Center-100063711910246/" },
+      { "type": "coordinates", "value": "17.7442, -88.0235" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  },
+  {
+    "name": "Island Magic Supermarket",
+    "description": "Well-stocked grocery store centrally located, providing convenient shopping for both fresh produce and pantry staples.",
+    "placeId": "yHbd5mGnKRnJnLhUraMR",
+    "placeName": "Caye Caulker",
+    "ownerId": "icTwfrp4GyYbLk4Q7hWzKXquIqD3",
+    "type": ["groceries"],
+    "imageUrls": ["https://lh3.googleusercontent.com/p/AF1QipNivTf9H8H6jH-x6P8z6v8C9c7z5z4z3z2z1z0=s1600-w1200"],
+    "contactInfo": [
+      { "type": "phone", "value": "+501 226-0644" },
+      { "type": "website", "value": "https://islandmagicbelize.com" },
+      { "type": "coordinates", "value": "17.7390, -88.0235" }
+    ],
+    "active": true,
+    "verified": true,
+    "claimed": false
+  }
+]

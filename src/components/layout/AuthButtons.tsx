@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { LogIn, UserPlus, User, LogOut, Settings, ShieldCheck, Building } from "lucide-react"; // Added Building icon
+import { LogIn, UserPlus, User, LogOut, Settings, ShieldCheck, Building, UserCog } from "lucide-react";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { useEffect, useState } from "react";
@@ -30,9 +30,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useRouter } from "next/navigation";
+import { SheetClose } from "@/components/ui/sheet";
+import { Skeleton } from "../ui/skeleton";
 
 
-export function AuthButtons() {
+interface AuthButtonsProps {
+  isMobile?: boolean;
+  onNavigate?: () => void;
+}
+
+export function AuthButtons({ isMobile = false, onNavigate }: AuthButtonsProps) {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
@@ -59,7 +66,6 @@ export function AuthButtons() {
         } catch (error) {
           console.error("Error fetching user profile:", error);
           setUserProfile(null);
-          // toast({ title: "Error", description: "Could not fetch user profile.", variant: "destructive" });
         }
       } else {
         setCurrentUser(null);
@@ -68,7 +74,7 @@ export function AuthButtons() {
       setIsLoadingAuth(false);
     });
     return () => unsubscribe();
-  }, [toast]);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -77,6 +83,7 @@ export function AuthButtons() {
         title: "Logged Out",
         description: "You have been successfully logged out.",
       });
+      onNavigate?.();
       router.push('/'); 
     } catch (error) {
       console.error("Logout error:", error);
@@ -97,17 +104,61 @@ export function AuthButtons() {
     }
     return initials;
   };
+  
+  const handleLoginSuccess = () => {
+    setLoginDialogOpen(false);
+    onNavigate?.();
+  }
+
+  const MenuLink = ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <SheetClose asChild>
+      <Link href={href} onClick={onNavigate} className="flex items-center gap-3 rounded-md px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
+        {children}
+      </Link>
+    </SheetClose>
+  );
 
 
   if (isLoadingAuth) {
+    if (isMobile) {
+        return (
+            <div className="space-y-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+            </div>
+        )
+    }
     return (
       <div className="flex items-center gap-2">
-        <Button variant="ghost" disabled>Loading...</Button>
+        <Skeleton className="h-10 w-24" />
+        <Skeleton className="h-10 w-24" />
       </div>
     );
   }
 
   if (currentUser && userProfile) {
+    if (isMobile) {
+        return (
+            <>
+                <p className="px-3 text-sm font-medium text-muted-foreground">{userProfile.fullName}</p>
+                {userProfile.role === 'admin' && (
+                    <MenuLink href="/admin/dashboard"><ShieldCheck className="h-5 w-5" />Admin Dashboard</MenuLink>
+                )}
+                {userProfile.role === 'superuser' && (
+                    <MenuLink href="/superuser/dashboard"><UserCog className="h-5 w-5" />Dashboard</MenuLink>
+                )}
+                 {userProfile.role === 'superuser' && (
+                    <MenuLink href="/settings"><Settings className="h-5 w-5" />Settings</MenuLink>
+                )}
+                <SheetClose asChild>
+                    <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-base font-medium text-destructive transition-colors hover:bg-destructive/10">
+                        <LogOut className="h-5 w-5" />
+                        Log out
+                    </button>
+                </SheetClose>
+            </>
+        )
+    }
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -128,27 +179,29 @@ export function AuthButtons() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {userProfile.role === 'admin' && (
-            <>
-              <DropdownMenuItem asChild>
-                <Link href="/admin/dashboard" className="flex items-center cursor-pointer">
-                  <ShieldCheck className="mr-2 h-4 w-4" />
-                  Admin Dashboard
-                </Link>
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem asChild>
+              <Link href="/admin/dashboard" className="flex items-center cursor-pointer">
+                <ShieldCheck className="mr-2 h-4 w-4" />
+                Admin Dashboard
+              </Link>
+            </DropdownMenuItem>
           )}
-          <DropdownMenuItem asChild>
-            <Link href="/profile" className="flex items-center cursor-pointer">
-              <User className="mr-2 h-4 w-4" />
-              My Profile
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-             <Link href="/settings" className="flex items-center cursor-pointer">
-               <Settings className="mr-2 h-4 w-4" />
-               Settings
-             </Link>
-          </DropdownMenuItem>
+          {userProfile.role === 'superuser' && (
+            <DropdownMenuItem asChild>
+              <Link href="/superuser/dashboard" className="flex items-center cursor-pointer">
+                <UserCog className="mr-2 h-4 w-4" />
+                Superuser Dashboard
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {userProfile.role === 'superuser' && (
+            <DropdownMenuItem asChild>
+              <Link href="/settings" className="flex items-center cursor-pointer">
+                <Settings className="mr-2 h-4 w-4" />
+                Settings
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10">
             <LogOut className="mr-2 h-4 w-4" />
@@ -159,19 +212,53 @@ export function AuthButtons() {
     );
   }
 
+  // --- Logged Out State ---
+  if (isMobile) {
+    return (
+        <>
+            <Dialog open={loginDialogOpen} onOpenChange={setLoginDialogOpen}>
+                <DialogTrigger asChild>
+                    <button className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
+                        <LogIn className="h-5 w-5" />
+                        Login
+                    </button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader><DialogTitle>Login</DialogTitle><DialogDescription>Access your account to manage your business listings.</DialogDescription></DialogHeader>
+                    <LoginForm onLoginSuccess={handleLoginSuccess} />
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={signupDialogOpen} onOpenChange={setSignupDialogOpen}>
+                 <DialogTrigger asChild>
+                    <button className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
+                        <UserPlus className="h-5 w-5" />
+                        Sign Up
+                    </button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader><DialogTitle>Sign Up</DialogTitle><DialogDescription>Create an account to list and manage your island business.</DialogDescription></DialogHeader>
+                    <SignupForm /> 
+                </DialogContent>
+            </Dialog>
+        </>
+    )
+  }
+
   return (
     <div className="flex items-center gap-2">
       <Dialog open={loginDialogOpen} onOpenChange={setLoginDialogOpen}>
         <DialogTrigger asChild>
-          <Button variant="ghost">
-            <LogIn className="mr-2 h-4 w-4" /> Login
+          <Button variant="ghost" className="p-2 sm:px-4">
+            <LogIn className="h-5 w-5 sm:mr-2" />
+            <span className="hidden sm:inline">Login</span>
           </Button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Login</DialogTitle>
             <DialogDescription>
-              Access your account to manage your bookings.
+              Access your account to manage your business listings.
             </DialogDescription>
           </DialogHeader>
           <LoginForm onLoginSuccess={() => setLoginDialogOpen(false)} />
@@ -180,15 +267,16 @@ export function AuthButtons() {
 
       <Dialog open={signupDialogOpen} onOpenChange={setSignupDialogOpen}>
         <DialogTrigger asChild>
-          <Button>
-            <UserPlus className="mr-2 h-4 w-4" /> Sign Up
+          <Button className="p-2 sm:px-4">
+            <UserPlus className="h-5 w-5 sm:mr-2" />
+            <span className="hidden sm:inline">Sign Up</span>
           </Button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Sign Up</DialogTitle>
             <DialogDescription>
-              Create an account to start booking your eco-friendly stay.
+              Create an account to list and manage your island business.
             </DialogDescription>
           </DialogHeader>
           <SignupForm /> 
