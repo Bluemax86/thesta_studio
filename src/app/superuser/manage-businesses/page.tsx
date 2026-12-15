@@ -52,12 +52,19 @@ function ManageBusinessesComponent() {
 
 
   useEffect(() => {
+    let isMounted = true;
+    let unsubscribers: Unsubscribe[] = [];
+
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      unsubscribers.forEach(unsub => unsub());
+      unsubscribers = [];
+
       if (user) {
-        let unsubscribers: Unsubscribe[] = [];
         try {
           const profileDocRef = doc(db, 'profiles', user.uid);
           const profileDocSnap = await getDoc(profileDocRef);
+          if (!isMounted) return;
+
           if (profileDocSnap.exists()) {
             const profile = profileDocSnap.data() as UserProfile;
             setUserProfile(profile);
@@ -88,8 +95,6 @@ function ManageBusinessesComponent() {
                 setPlaces(snapshot.docs.map(d => d.data() as Place));
               }, (err) => { setError(err.message); console.error("Error fetching places:", err); });
               unsubscribers.push(unsubPlaces);
-
-
             } else {
               setError('Access Denied.');
               router.push('/');
@@ -99,22 +104,26 @@ function ManageBusinessesComponent() {
             router.push('/');
           }
         } catch (err) {
-          const fetchError = err instanceof Error ? err.message : 'Failed to load data.';
-          setError(fetchError);
+          if (isMounted) {
+            const fetchError = err instanceof Error ? err.message : 'Failed to load data.';
+            setError(fetchError);
+          }
         } finally {
-            if (isLoading) {
-              setIsLoading(false);
-            }
+          if (isMounted) {
+            setIsLoading(false);
+          }
         }
-        return () => unsubscribers.forEach(unsub => unsub());
       } else {
         router.push('/');
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     });
 
-    return () => unsubscribeAuth();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      isMounted = false;
+      unsubscribeAuth();
+      unsubscribers.forEach(unsub => unsub());
+    };
   }, [router]);
   
   const handleSearch = (e: FormEvent) => {

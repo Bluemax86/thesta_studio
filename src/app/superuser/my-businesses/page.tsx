@@ -14,45 +14,8 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import { Button } from '@/components/ui/button';
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
-import { PlusCircle, Edit, Loader2, ShieldAlert, MapPin, Mail, Phone, MessageSquare, Facebook, Globe, ArrowLeft } from 'lucide-react';
-
-// Reusing from admin dashboard
-const contactIconMap: { [key: string]: React.ElementType } = {
-  email: Mail,
-  phone: Phone,
-  whatsapp: MessageSquare,
-  facebook: Facebook,
-  website: Globe,
-  coordinates: MapPin,
-};
-
-function renderContactInfo(contact: { type: string, value: string }) {
-    if (!contact || typeof contact.type !== 'string' || typeof contact.value !== 'string') return null; 
-    const Icon = contactIconMap[contact.type.toLowerCase()] || Globe;
-    let link = contact.value;
-    if (contact.type === 'email') {
-        link = `mailto:${contact.value}`;
-    } else if (contact.type === 'phone') {
-        link = `tel:${contact.value}`;
-    } else if (contact.type === 'whatsapp') {
-        link = `https://wa.me/${contact.value.replace(/[^0-9]/g, '')}`;
-    } else if (contact.type === 'facebook' && !contact.value.startsWith('http')) {
-        link = `https://facebook.com/${contact.value}`;
-    } else if (contact.type === 'coordinates') {
-        link = `https://www.google.com/maps/search/?api=1&query=${contact.value}`;
-    } else if (!contact.value.startsWith('http')) {
-        link = `https://${contact.value}`;
-    }
-
-    return (
-        <div key={`${contact.type}-${contact.value}`} className="flex items-center text-muted-foreground">
-            <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <a href={link} target="_blank" rel="noopener noreferrer" className="hover:underline break-all">
-                {contact.value}
-            </a>
-        </div>
-    );
-}
+import { PlusCircle, Edit, Loader2, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { renderContactInfo } from '@/lib/business-helpers';
 
 export default function MyBusinessesPage() {
   const router = useRouter();

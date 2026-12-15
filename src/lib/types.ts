@@ -63,9 +63,9 @@ export interface Business {
     claimed?: boolean;
     pinColor?: string; // For map display
     verified?: boolean;
-    verifiedAt?: Timestamp | FieldValue;
+    verifiedAt?: Timestamp | FieldValue | string;
     active?: boolean;
-    lastUpdated?: Timestamp | FieldValue;
+    lastUpdated?: Timestamp | FieldValue | string;
 }
 
 export interface Place {

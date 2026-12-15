@@ -2,7 +2,6 @@
 'use server';
 
 import {ai, geminiModelTts} from '@/ai/genkit';
-import { Modality } from "@google/genai";
 import wav from 'wav';
 
 async function toWav(
@@ -32,32 +31,48 @@ async function toWav(
   });
 }
 
+function prepareSpeechText(text: string): string {
+  // Replace inline pronunciation hints like "Caye(pronounced kee)" with the spoken form
+  // and pronounce Belizean "Caye" as "Key" since Gemini 3.8 TTS reads text verbatim.
+  return text
+    .replace(/\b[^\s()]+\(\s*pronounced\s+([^)]+)\)/gi, '$1')
+    .replace(/\bCaye\b/gi, 'Key');
+}
+
 export async function generateSpeech(
   text: string,
   voiceName: string
 ): Promise<string> {
-  // By prepending a clear instruction to the user's text, we guide the specialized TTS model
-  // using a supported "prompt engineering" pattern.
-  const prompt = `For any word with a pronunciation hint like 'Word(pronounced alternate)', please use the alternate pronunciation and do not read the hint aloud. For the word 'Caye' pronounce it 'kee'. Now, say this: ${text}`;
+  const prompt = prepareSpeechText(text);
 
   try {
     const {media} = await ai.generate({
       model: geminiModelTts,
       config: {
-        responseModalities: [Modality.AUDIO],
+        responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {prebuiltVoiceConfig: {voiceName: voiceName}},
+        },
+        audioFormat: {
+          mimeType: 'audio/l16',
+          sampleRate: 24000,
         },
       },
       prompt: prompt,
     });
 
     if (media?.url) {
-      const pcmData = Buffer.from(
+      const audioBytes = Buffer.from(
         media.url.substring(media.url.indexOf(',') + 1),
         'base64'
       );
-      const wavBase64 = await toWav(pcmData);
+      const isAlreadyWav =
+        media.contentType === 'audio/wav' ||
+        audioBytes.subarray(0, 4).toString('ascii') === 'RIFF';
+      if (isAlreadyWav) {
+        return audioBytes.toString('base64');
+      }
+      const wavBase64 = await toWav(audioBytes);
       return wavBase64;
     } else {
       // This can happen if the model's response is blocked or doesn't contain audio.

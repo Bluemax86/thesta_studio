@@ -42,13 +42,19 @@ export default function BusinessesByTypePage() {
   const [businessToDelete, setBusinessToDelete] = useState<Business | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+    let unsubscribers: Unsubscribe[] = [];
     setIsLoading(true);
+
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      unsubscribers.forEach(unsub => unsub());
+      unsubscribers = [];
+
       if (user) {
-        let unsubscribers: Unsubscribe[] = [];
         try {
           const profileDocRef = doc(db, 'profiles', user.uid);
           const profileDocSnap = await getDoc(profileDocRef);
+          if (!isMounted) return;
 
           if (profileDocSnap.exists()) {
             const profileData = profileDocSnap.data() as UserProfile;
@@ -62,7 +68,6 @@ export default function BusinessesByTypePage() {
               const adminsQuery = query(collection(db, 'profiles'), where('role', '==', 'admin'));
               const unsubAdmins = onSnapshot(adminsQuery, (snap) => setAdminUsers(snap.docs.map(d => d.data() as UserProfile)), (err) => setError(err.message));
               unsubscribers.push(unsubAdmins);
-
             } else {
               setError('Access Denied.');
               router.push('/');
@@ -72,20 +77,21 @@ export default function BusinessesByTypePage() {
             router.push('/');
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to load data.');
+          if (isMounted) setError(err instanceof Error ? err.message : 'Failed to load data.');
         } finally {
-          setIsLoading(false);
+          if (isMounted) setIsLoading(false);
         }
-        
-        return () => unsubscribers.forEach(unsub => unsub());
-
       } else {
         router.push('/');
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      isMounted = false;
+      unsubscribeAuth();
+      unsubscribers.forEach(unsub => unsub());
+    };
   }, [router, businessType]);
   
   const handleOpenClaimDialog = (business: Business) => {

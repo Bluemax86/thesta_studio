@@ -10,9 +10,10 @@ if (!process.env.GOOGLE_API_KEY) {
   );
 }
 
-export const geminiModel = 'googleai/gemini-2.5-flash';
-export const geminiModelTts = 'googleai/gemini-2.5-flash-preview-tts';
-export const veoModel = 'googleai/veo-2.0-generate-001';
+export const geminiModel = 'googleai/gemini-3.8-flash';
+export const geminiModelTts = 'googleai/gemini-3.8-flash-tts';
+export const videoModel = 'googleai/gemini-omni-1.1-flash';
+export const veoModel = videoModel;
 
 export const ai = genkit({
   plugins: [

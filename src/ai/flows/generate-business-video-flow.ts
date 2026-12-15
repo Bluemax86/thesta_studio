@@ -1,15 +1,13 @@
 
 'use server';
 
-import { ai, veoModel } from '@/ai/genkit';
+import { ai, videoModel } from '@/ai/genkit';
 import { z } from 'zod';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db, storage } from '@/lib/firebase';
 import type { Business } from '@/lib/types';
-import { ref as storageRef, uploadBytes } from 'firebase/storage';
-import { getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { MediaPart } from 'genkit';
-import fetch from 'node-fetch';
 
 const GenerateBusinessVideoInputSchema = z.object({
   businessId: z.string().describe('The ID of the business to generate a video for.'),
@@ -86,29 +84,34 @@ const generateBusinessVideoFlow = ai.defineFlow(
             throw new Error('Could not process enough images to generate a video.');
         }
 
-        console.log(`[Flow] Calling Veo model with ${imageParts.length} images.`);
+        console.log(`[Flow] Calling video model (${videoModel}) with ${imageParts.length} images.`);
 
         const finalPrompt = [
             { text: `Create a cinematic 5-second promotional video based on the following images for a business named "${business.name}". Incorporating the Prompt: ${prompt}` },
             ...imageParts,
         ];
         
-        let operation;
+        let response;
         const maxRetries = 2; // Total 3 attempts
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
             try {
-                const response = await ai.generate({
-                    model: veoModel,
+                response = await ai.generate({
+                    model: videoModel,
                     prompt: finalPrompt,
                     config: {
-                        durationSeconds: 5,
-                        aspectRatio: '16:9',
+                        videoFormat: {
+                            aspectRatio: '16:9',
+                            resolution: '720p',
+                        },
+                        videoConfig: {
+                            task: 'reference_to_video',
+                        },
                     },
                 });
-                operation = response.operation;
                 break; // Success, exit loop
-            } catch (error: any) {
-                if (error.message && error.message.includes('429') && attempt < maxRetries) {
+            } catch (error: unknown) {
+                const msg = error instanceof Error ? error.message : String(error);
+                if (msg.includes('429') && attempt < maxRetries) {
                     const delay = Math.pow(2, attempt) * 1000; // Exponential backoff: 1s, 2s
                     console.warn(`[Flow] Rate limit hit. Retrying in ${delay}ms... (Attempt ${attempt + 1}/${maxRetries + 1})`);
                     await new Promise(resolve => setTimeout(resolve, delay));
@@ -118,40 +121,54 @@ const generateBusinessVideoFlow = ai.defineFlow(
             }
         }
 
-        if (!operation) {
-            throw new Error('Video generation operation did not start after multiple retries.');
+        if (!response) {
+            throw new Error('Video generation did not return a response after multiple retries.');
         }
 
-        console.log('[Flow] Video generation in progress. Polling for completion...');
-        while (!operation.done) {
-            await new Promise(resolve => setTimeout(resolve, 5000)); // Poll every 5 seconds
-            operation = await ai.checkOperation(operation);
-            console.log(`[Flow] Polling... Done: ${operation.done}`);
+        let videoPart = response.media
+            ? { media: response.media }
+            : response.message?.content.find((p) => !!p.media);
+
+        if (!videoPart && response.operation) {
+            let operation = response.operation;
+            console.log('[Flow] Video generation in progress. Polling for completion...');
+            while (!operation.done) {
+                await new Promise(resolve => setTimeout(resolve, 5000)); // Poll every 5 seconds
+                operation = await ai.checkOperation(operation);
+                console.log(`[Flow] Polling... Done: ${operation.done}`);
+            }
+
+            if (operation.error) {
+                throw new Error(`Video generation failed: ${operation.error.message}`);
+            }
+            videoPart = operation.output?.message?.content.find((p) => !!p.media);
         }
 
-        if (operation.error) {
-            throw new Error(`Video generation failed: ${operation.error.message}`);
+        if (!videoPart?.media?.url) {
+            throw new Error('Generated video not found in the model result.');
         }
-        
-        const video = operation.output?.message?.content.find((p) => !!p.media);
-        if (!video?.media?.url) {
-            throw new Error('Generated video not found in the operation result.');
-        }
-        
-        console.log('[Flow] Video generated. Downloading from temporary URL...');
-        
-        const tempVideoUrl = video.media.url;
-        
-        // Append API key for auth if it's a googleapis URL
-        const finalUrlToFetch = tempVideoUrl.includes("googleapis.com")
-            ? `${tempVideoUrl}&key=${process.env.GOOGLE_API_KEY}`
-            : tempVideoUrl;
 
-        const videoResponse = await fetch(finalUrlToFetch);
-        if (!videoResponse.ok) {
-            throw new Error(`Failed to download generated video: ${videoResponse.statusText}`);
+        const tempVideoUrl = videoPart.media.url;
+        let videoBuffer: ArrayBuffer | Buffer;
+
+        if (tempVideoUrl.startsWith('data:')) {
+            console.log('[Flow] Decoding inline generated video...');
+            const base64Data = tempVideoUrl.substring(tempVideoUrl.indexOf(',') + 1);
+            videoBuffer = Buffer.from(base64Data, 'base64');
+        } else {
+            console.log('[Flow] Video generated. Downloading from temporary URL...');
+            const separator = tempVideoUrl.includes('?') ? '&' : '?';
+            const finalUrlToFetch =
+                tempVideoUrl.includes('googleapis.com') && !tempVideoUrl.includes('key=')
+                    ? `${tempVideoUrl}${separator}key=${process.env.GOOGLE_API_KEY}`
+                    : tempVideoUrl;
+
+            const videoResponse = await fetch(finalUrlToFetch);
+            if (!videoResponse.ok) {
+                throw new Error(`Failed to download generated video: ${videoResponse.statusText}`);
+            }
+            videoBuffer = await videoResponse.arrayBuffer();
         }
-        const videoBuffer = await videoResponse.arrayBuffer();
 
         console.log('[Flow] Video downloaded. Uploading to Firebase Storage...');
         const videoStorageRef = storageRef(storage, `business_videos/${businessId}/promo_video.mp4`);

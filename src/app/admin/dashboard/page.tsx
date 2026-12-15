@@ -9,13 +9,13 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import Image from 'next/image';
 import Link from 'next/link';
 import { auth, db } from '@/lib/firebase';
-import type { UserProfile, Business, HoursOfOperation } from '@/lib/types';
+import type { UserProfile, Business } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, Edit, Loader2, ShieldAlert, MapPin, Clock, Mail, Phone, MessageSquare, Facebook, Globe, Link2, Hourglass, Unlink, Trash2 } from 'lucide-react';
+import { PlusCircle, Edit, Loader2, ShieldAlert, MapPin, Clock, Link2, Hourglass, Unlink, Trash2 } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
-import { format } from 'date-fns';
+import { renderContactInfo, formatHours } from '@/lib/business-helpers';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,75 +38,6 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
 
-
-const contactIconMap: { [key: string]: React.ElementType } = {
-  email: Mail,
-  phone: Phone,
-  whatsapp: MessageSquare,
-  facebook: Facebook,
-  website: Globe,
-  coordinates: MapPin,
-};
-
-function renderContactInfo(contact: { type: string, value: string }) {
-    // Defensive check to prevent crash if contact data is malformed
-    if (!contact || typeof contact.type !== 'string' || typeof contact.value !== 'string') {
-        return null; 
-    }
-
-    const Icon = contactIconMap[contact.type.toLowerCase()] || Globe;
-    let link = contact.value;
-    if (contact.type === 'email') {
-        link = `mailto:${contact.value}`;
-    } else if (contact.type === 'phone') {
-        link = `tel:${contact.value}`;
-    } else if (contact.type === 'whatsapp') {
-        link = `https://wa.me/${contact.value.replace(/[^0-9]/g, '')}`;
-    } else if (contact.type === 'facebook' && !contact.value.startsWith('http')) {
-        link = `https://facebook.com/${contact.value}`;
-    } else if (contact.type === 'coordinates') {
-        link = `https://www.google.com/maps/search/?api=1&query=${contact.value}`;
-    } else if (!contact.value.startsWith('http')) {
-        link = `https://${contact.value}`;
-    }
-
-
-    return (
-        <div key={`${contact.type}-${contact.value}`} className="flex items-center text-muted-foreground">
-            <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <a href={link} target="_blank" rel="noopener noreferrer" className="hover:underline break-all">
-                {contact.value}
-            </a>
-        </div>
-    );
-}
-
-function formatHours(hours?: HoursOfOperation): string {
-    if (!hours) return 'Not available';
-
-    switch (hours.mode) {
-        case 'appointment': return 'By Appointment Only';
-        case 'open_door': return 'Open if door is open';
-        case 'variable': return 'Variable Hours';
-        case 'closed': return 'Closed';
-        case 'daily': {
-            const enabledDays = Object.entries(hours.days).filter(([, day]) => day.enabled);
-            if (enabledDays.length === 0) return 'Closed';
-
-            const firstEnabledDay = enabledDays[0][1];
-
-            const formatTime = (time: string) => {
-                const [h, m] = time.split(':');
-                const date = new Date();
-                date.setHours(parseInt(h, 10), parseInt(m, 10));
-                return format(date, 'h:mm a');
-            };
-            
-            return `${formatTime(firstEnabledDay.start)} - ${formatTime(firstEnabledDay.end)}`;
-        }
-        default: return 'Not available';
-    }
-}
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -372,7 +303,7 @@ export default function AdminDashboardPage() {
                                         <>
                                             <span className="mx-2">|</span>
                                             <Clock className="w-4 h-4 mr-2 flex-shrink-0" />
-                                            <span>{formatHours(business.hoursOfOperation)}</span>
+                                            <span>{formatHours(business.hoursOfOperation, 'summary')}</span>
                                         </>
                                     )}
                                 </div>

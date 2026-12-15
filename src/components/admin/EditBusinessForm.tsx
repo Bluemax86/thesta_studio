@@ -30,26 +30,14 @@ import { EnhanceDescriptionDialog } from "./EnhanceDescriptionDialog";
 import { VoiceInputDialog } from "./VoiceInputDialog";
 import { generateSpeech } from "@/ai/flows/generate-business-audio-flow";
 import { playAudio, stopAudio, formatBytes, decode } from "@/ai/utils";
-
-
-const contactTypeOptions = [
-  { value: 'phone', label: 'Phone' },
-  { value: 'email', label: 'Email' },
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'facebook', label: 'Facebook' },
-  { value: 'website', label: 'Website' },
-  { value: 'coordinates', label: 'Coordinates' },
-];
-
-const manualContactTypeOptions = contactTypeOptions.filter(opt => opt.value !== 'coordinates');
-
-const dailyHoursSchema = z.object({
-  enabled: z.boolean().default(false),
-  start: z.string(),
-  end: z.string(),
-});
-
-const hoursModeSchema = z.enum(['daily', 'appointment', 'open_door', 'variable', 'closed', 'checkIn']);
+import {
+  contactTypeOptions,
+  manualContactTypeOptions,
+  dailyHoursSchema,
+  hoursModeSchema,
+  defaultHours,
+  availableVoices,
+} from "@/lib/business-helpers";
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "Business name must be at least 3 characters." }),
@@ -87,20 +75,6 @@ interface EditBusinessFormProps {
   userProfile: UserProfile;
 }
 
-const defaultHours: HoursOfOperation = {
-    mode: 'daily',
-    days: {
-        monday: { enabled: true, start: '09:00', end: '17:00' },
-        tuesday: { enabled: true, start: '09:00', end: '17:00' },
-        wednesday: { enabled: true, start: '09:00', end: '17:00' },
-        thursday: { enabled: true, start: '09:00', end: '17:00' },
-        friday: { enabled: true, start: '09:00', end: '17:00' },
-        saturday: { enabled: false, start: '10:00', end: '14:00' },
-        sunday: { enabled: false, start: '10:00', end: '14:00' },
-    },
-    checkInTime: '15:00',
-};
-
 export function EditBusinessForm({ business, onBusinessUpdated, places, userProfile }: EditBusinessFormProps) {
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
@@ -118,8 +92,7 @@ export function EditBusinessForm({ business, onBusinessUpdated, places, userProf
   const [generatedAudioBase64, setGeneratedAudioBase64] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | undefined>(business?.audioUrl);
   const [audioPlayerState, setAudioPlayerState] = useState<'playing' | 'paused' | 'stopped'>('stopped');
-  const [selectedVoice, setSelectedVoice] = useState('Kore'); // Default voice
-  const availableVoices = ['Kore', 'Charon', 'Fenrir', 'Puck', 'Zephyr'];
+  const [selectedVoice, setSelectedVoice] = useState<string>('Kore'); // Default voice
 
   const [stagedImageItems, setStagedImageItems] = useState<StagedImageItem[]>([]);
   const [primaryImageId, setPrimaryImageId] = useState<string | null>(null);

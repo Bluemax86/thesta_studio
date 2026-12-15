@@ -8,8 +8,8 @@ import { Toaster } from '@/components/ui/toaster';
 const inter = Inter({ subsets: ['latin'], variable: "--font-sans", });
 
 export const metadata: Metadata = {
-  title: 'Island Life',
-  description: 'Book your perfect stay with Thesta.',
+  title: 'Thesta — Island Business & Activity Guide',
+  description: 'Discover local businesses, dining, tours, and activities across island destinations.',
 };
 
 export default function RootLayout({

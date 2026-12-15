@@ -96,33 +96,15 @@
              if (highlightedMarker) {
                  // Reset previous highlighted marker
                  highlightedMarker.setIcon(createColoredIcon(highlightedMarker.options.originalColor, 'drop'));
+                 highlightedMarker = null;
              }
              const markerToHighlight = currentMarkers.find(m => m.options.businessId === businessId);
              if (markerToHighlight) {
-                markerToHighlight.setIcon(createColoredIcon('#d4ae04'), 'pin'); // Accent color for highlight
+                markerToHighlight.setIcon(createColoredIcon('#d4ae04', 'pin'));
                 highlightedMarker = markerToHighlight;
              }
         }
-        
-        /*
-        function highlightMarker(businessId) {
-            if (highlightedMarker) {
-                // Reset previous highlighted marker to original icon
-                highlightedMarker.setIcon(highlightedMarker.options.originalIcon);
-            }
-            const markerToHighlight = currentMarkers.find(m => m.options.businessId === businessId);
-            if (markerToHighlight) {
-                // Ensure original icon is stored
-                if (!markerToHighlight.options.originalIcon) {
-                    markerToHighlight.options.originalIcon = markerToHighlight.getIcon();
-                }
-                // Create highlighted icon with original color but new style (assume createColoredIcon exists)
-                const highlightedIcon = createColoredIcon(markerToHighlight.options.originalColor);
-                markerToHighlight.setIcon(highlightedIcon);
-                highlightedMarker = markerToHighlight;
-            }
-        }
-        */
+
         if (isMultiPin) {
              window.addEventListener('message', function(event) {
                 if (event.origin !== window.location.origin) return;
@@ -142,6 +124,13 @@
                                         businessId: business.id,
                                         originalColor: pinColor
                                     }).addTo(map);
+
+                                    if (business.name) {
+                                        marker.bindTooltip(business.name, {
+                                            direction: 'top',
+                                            offset: [0, -28],
+                                        });
+                                    }
 
                                     marker.on('click', () => {
                                         window.parent.postMessage({ type: 'markerClick', businessId: business.id }, window.location.origin);

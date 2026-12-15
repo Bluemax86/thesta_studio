@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, query, where, onSnapshot, doc, getDoc, writeBatch, Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Unsubscribe, doc, getDoc, writeBatch, Timestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import type { UserProfile } from '@/lib/types';
 import { format } from 'date-fns';
@@ -30,12 +30,19 @@ export default function ManageUsersPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+    let unsubscribers: Unsubscribe[] = [];
     setIsLoading(true);
+
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      unsubscribers.forEach(unsub => unsub());
+      unsubscribers = [];
+
       if (user) {
         try {
           const profileDocRef = doc(db, 'profiles', user.uid);
           const profileDocSnap = await getDoc(profileDocRef);
+          if (!isMounted) return;
 
           if (profileDocSnap.exists()) {
             const profileData = profileDocSnap.data() as UserProfile;
@@ -48,10 +55,7 @@ export default function ManageUsersPage() {
               const verifiedAdminsQuery = query(collection(db, 'profiles'), where('role', '==', 'admin'), where('verified', '==', true));
               const unsubVerified = onSnapshot(verifiedAdminsQuery, (snap) => setVerifiedAdmins(snap.docs.map(d => d.data() as UserProfile)), (err) => setError(err.message));
 
-              return () => {
-                unsubPending();
-                unsubVerified();
-              };
+              unsubscribers = [unsubPending, unsubVerified];
             } else {
               setError('Access Denied.');
               router.push('/');
@@ -61,17 +65,21 @@ export default function ManageUsersPage() {
             router.push('/');
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to load data.');
+          if (isMounted) setError(err instanceof Error ? err.message : 'Failed to load data.');
         } finally {
-          setIsLoading(false);
+          if (isMounted) setIsLoading(false);
         }
       } else {
         router.push('/');
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      isMounted = false;
+      unsubscribeAuth();
+      unsubscribers.forEach(unsub => unsub());
+    };
   }, [router]);
 
   const handleVerifyAdmin = async (adminUid: string) => {

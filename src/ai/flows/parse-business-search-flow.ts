@@ -63,10 +63,12 @@ const parseBusinessSearchFlow = ai.defineFlow(
     }
     
     // Format the types and synonyms for the prompt
-    const typesForPrompt = availableBusinessTypes.map(t => {
-        const synonymsText = t.synonyms.length > 0 ? ` (synonyms: ${t.synonyms.join(', ')})` : '';
-        return `'${t.name}'${synonymsText}`;
-    }).join('\n- ');
+    const typesForPrompt = availableBusinessTypes.length > 0
+      ? availableBusinessTypes.map(t => {
+          const synonymsText = t.synonyms.length > 0 ? ` (synonyms: ${t.synonyms.join(', ')})` : '';
+          return `'${t.name}'${synonymsText}`;
+        }).join('\n- ')
+      : '(none loaded)';
     
     console.log('[parseBusinessSearchFlow] typesForPrompt:', typesForPrompt);
 
@@ -116,7 +118,7 @@ For the query "where can I find a gift shop called The Coral Reef", the output s
     // Fallback: if AI returns no types but there are keywords, treat the original query as keywords
     if (!structuredOutput?.businessTypes?.length && !structuredOutput?.otherKeywords?.length && query.trim()) {
         return {
-            otherKeywords: query.trim().toLowerCase().split(' ')
+            otherKeywords: query.trim().toLowerCase().split(/\s+/).filter(Boolean)
         }
     }
 

@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef, forwardRef } from 'react';
+import { useState, useEffect, useRef, useId, forwardRef } from 'react';
 import type { Business } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +14,7 @@ interface DestinationMapProps {
 
 export const DestinationMap = forwardRef<HTMLIFrameElement, DestinationMapProps>(
   function DestinationMap({ businesses, center, onSelectBusiness, selectedBusinessId }, ref) {
-    const [mapId] = useState(`map-${Math.random().toString(36).substr(2, 9)}`);
+    const mapId = useId();
     const businessesRef = useRef(businesses);
     const onSelectBusinessRef = useRef(onSelectBusiness);
 

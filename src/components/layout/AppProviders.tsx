@@ -1,9 +1,19 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect } from 'react';
 
-// This component can be expanded to include context providers,
-// QueryClientProvider for react-query, etc.
 export default function AppProviders({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      process.env.NODE_ENV === 'production' &&
+      'serviceWorker' in navigator
+    ) {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
+        console.warn('Service worker registration failed:', err);
+      });
+    }
+  }, []);
+
   return <>{children}</>;
 }

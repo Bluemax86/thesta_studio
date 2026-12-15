@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ export function InteractiveMap({ onCoordinatesChange, initialCoordinates, isDisp
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 17.9248, lng: -87.9626 }); // Default to Belize
   const [inputValue, setInputValue] = useState(initialCoordinates || "17.9248, -87.9626");
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [mapId] = useState(`map-${Math.random().toString(36).substr(2, 9)}`);
+  const mapId = useId();
   const [isMapReady, setIsMapReady] = useState(false);
 
   // Effect to update map when it's ready or coordinates change

@@ -10,7 +10,6 @@ console.log("--- src/ai/dev.ts starting execution ---");
 console.log("[Genkit Dev] Proceeding to import AI flows...");
 
 // These imports register the flows with Genkit when `genkit start` is run.
-// They are also imported by the Next.js API route handler.
 import '@/ai/flows/parse-business-search-flow';
 import '@/ai/flows/generate-business-description-flow';
 import '@/ai/flows/generate-business-video-flow';
